@@ -102,6 +102,12 @@ if(typeof window!=='undefined')window.MobileRides=class{
     document.addEventListener('project-card-open',()=>{if(this.media.matches)this.setMode('map');});
     const stripToggle=document.createElement('button');stripToggle.id='mobile-strip-toggle';stripToggle.textContent='Hide profile';stripToggle.setAttribute('aria-expanded','true');
     stripToggle.addEventListener('click',()=>{const collapsed=document.body.classList.toggle('profile-collapsed');stripToggle.textContent=collapsed?'Show profile':'Hide profile';stripToggle.setAttribute('aria-expanded',String(!collapsed));});document.getElementById('frontage-lens').prepend(stripToggle);
+    const profile=document.getElementById('frontage-lens');
+    new ResizeObserver(([entry])=>{
+      if(!this.media.matches || document.body.classList.contains('profile-collapsed'))return;
+      const height=entry.target.getBoundingClientRect().height;
+      if(height)document.body.style.setProperty('--mobile-profile-height',`${height}px`);
+    }).observe(profile,{box:'border-box'});
     this.setDetailLevel(1);
     this.media.addEventListener('change'  ,()=>this.update());this.update();
   }

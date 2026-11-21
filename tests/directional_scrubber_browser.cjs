@@ -118,6 +118,36 @@ let socket;
         const button=document.getElementById(id),r=button.getBoundingClientRect();
         return r.top>=0&&r.bottom<=innerHeight&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===button;
       })`),'both direction and camera controls fit in the phone viewport');
+      if(mobile&&mode===0){
+        const profile=await evaluate(`(() => {
+          const panel=document.getElementById('frontage-lens'), axis=panel.querySelector('.frontage-axis');
+          const strip=document.getElementById('frontage-strip');
+          const hit=document.getElementById('frontage-scrub-hit').getBoundingClientRect();
+          const tick=[...strip.querySelectorAll('.frontage-stop')].find(node=>{
+            const r=node.getBoundingClientRect();
+            return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;
+          });
+          const r=panel.getBoundingClientRect(), toggle=document.getElementById('mobile-strip-toggle');
+          toggle.click();const collapsed=panel.getBoundingClientRect().height;toggle.click();
+          return {height:r.height,collapsed,hit:hit.height,
+            bands:[...strip.querySelectorAll('.frontage-band')].map(node=>node.getBoundingClientRect().height),
+            axisFits:axis.getBoundingClientRect().bottom<=r.bottom,tickReachable:!!tick,
+            x:hit.left+hit.width*.27,y:hit.top+5,dx:hit.width*.4};
+        })()`);
+        assert.ok(profile.height<=132,JSON.stringify(profile));
+        assert.equal(profile.collapsed,12);
+        assert.equal(profile.hit,44);
+        assert.deepEqual(profile.bands,[18,18]);
+        assert.ok(profile.axisFits&&profile.tickReachable);
+        await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+        await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:profile.x,y:profile.y}]});
+        await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:profile.x+profile.dx,y:profile.y-50}]});
+        await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        assert.ok(await evaluate(`Number(testLens.slider.value)>600`),'scrub keeps tracking when a finger leaves the strip');
+        await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+        await evaluate(`testMap.view=[...fitView];testMap.setView();`);
+        console.log('Mobile profile height',profile.height,'px; collapsed',profile.collapsed,'px');
+      }
       const results=[];
       for(const [scale,factor,area] of [['entire-route',1,'dense'],['district',.45,'dense'],['neighborhood',.15,'dense'],['sparse-neighborhood',.15,'sparse']]){
         const result=await evaluate(`(() => {
