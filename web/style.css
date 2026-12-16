@@ -536,7 +536,7 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   #nearby-choices [role=option]{justify-content:center;padding:0 4px}
   #nearby-choices span{display:none}
 }
-html.nearby-sliding,html.nearby-sliding *,#nearby-map,#nearby-choices{
+html.nearby-sliding,html.nearby-sliding *,#nearby-map,#nearby-choices,.location-target{
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 }
 .nearby-radius{display:grid;grid-template-columns:1fr auto;grid-column:1/-1;padding:7px 10px 0;
@@ -544,6 +544,7 @@ html.nearby-sliding,html.nearby-sliding *,#nearby-map,#nearby-choices{
   border-top:1px solid #bed7ec;font-variant-numeric:tabular-nums}
 .nearby-radius input[type=range]{grid-column:1/-1;width:100%;min-width:0;height:38px;min-height:0;
   margin:0;padding:0;accent-color:#145594;cursor:pointer;touch-action:none}
+.location-target{touch-action:none}
 .location-target,#nearby-choices [role=option]{cursor:pointer}
 .location-target:is(:hover,:focus-visible) .nearby-location{stroke:#083968}
 #nearby-choices [role=option]{border-left:5px solid var(--distance-color)}

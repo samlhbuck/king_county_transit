@@ -158,12 +158,14 @@ if (typeof window !== 'undefined') window.RouteMap = class {
         distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
     };
     node.addEventListener('touchstart',e=>{
+      if(e.touches.length===1&&e.target.closest('.location-target'))return;
       if(e.touches.length===1){this.didPan=false;singleTouch={clientX:e.touches[0].clientX,clientY:e.touches[0].clientY};}
       if(e.touches.length>=2){e.preventDefault();this.didPan=true;touchPair=pair(e.touches);}
     },{passive:false});
     node.addEventListener('touchmove',e=>{
       e.preventDefault();
       if(e.touches.length<2){
+        if(e.target.closest('.location-target'))return;
         const next=e.touches[0];
         if(singleTouch && next){const before=this.mouse(singleTouch),after=this.mouse(next);this.view[0]+=before.x-after.x;this.view[1]+=before.y-after.y;this.setView();}
         singleTouch=next?{clientX:next.clientX,clientY:next.clientY}:null;this.didPan=true;return;

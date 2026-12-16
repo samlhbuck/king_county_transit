@@ -184,7 +184,9 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       const query=this.search.value,origin=this.source==='all'?null:map.origin;
       for(const [key,button] of Object.entries(this.sourceButtons))button.setAttribute('aria-pressed',String(key===this.source));
       const routes=rankedRoutes(catalog,this.stops,origin,query).filter(r=>query||!origin||r.distance<=this.radius);
-      this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?'Nearest 10 within '+routeUnits.radius(this.radius)+' · straight-line distance':'No cached routes within '+routeUnits.radius(this.radius)+'. Choose another point or search all routes.'):'All routes · type to search';
+      const nearby=this.preview&&this.source==='me'&&origin&&!query;
+      const limit=nearby?'Nearest 10 plus Link':'Nearest 10';
+      this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?limit+' within '+routeUnits.radius(this.radius)+' · straight-line distance':'No cached routes within '+routeUnits.radius(this.radius)+'. Choose another point or search all routes.'):'All routes · type to search';
       this.recent.replaceChildren();
       const recent=this.history.choices(native.value).map(id=>routes.find(r=>r.route_id===id)||catalog.find(r=>r.route_id===id)).filter(Boolean);
       this.recent.hidden=!recent.length;
@@ -196,7 +198,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       const radius=this.preview&&this.source==='me'&&origin&&!query?this.preview.radiusControl(this.list):null;
       if(radius)this.list.querySelectorAll(':scope > button').forEach(button=>button.remove());
       else this.list.replaceChildren();
-      for(const route of (query?routes:routes.slice(0,10))){
+      for(const route of (query?routes:nearby?nearbyChoices(routes):routes.slice(0,10))){
         const button=document.createElement('button');button.type='button';
         button.textContent=[route.name||route.route_id,route.description||route.long_name,Number.isFinite(route.distance)?routeUnits.shortMeters(route.distance):null].filter(Boolean).join(' · ');
         if(this.preview&&this.source==='me'&&origin&&!query){
@@ -231,6 +233,11 @@ function nearbyColor(meters){
   return '#a44411';
 }
 
+// Keep in-range Link platforms discoverable in dense bus corridors.
+function nearbyChoices(routes){
+  return routes.filter((route,index)=>index<10||/^[12T] Line$/.test(route.name));
+}
+
 // Opt-in map preview of the same boarding choices as the unfiltered nearby list.
 class NearbyMap {
   constructor(picker){
@@ -261,14 +268,22 @@ class NearbyMap {
     };
     let pointerId=null;
     const blockSelection=e=>e.preventDefault();
+    const preventSelection=()=>{
+      document.documentElement.classList.add('nearby-sliding');
+      document.addEventListener('selectstart',blockSelection,true);
+    };
     const release=(choice=null)=>{
-      if(!this.held)return;
+      if(!this.held&&!this.dotPress)return;
+      const shortPress=this.dotPress&&!this.direct;
+      clearTimeout(this.dotPress?.timer);
+      this.dotPress=null;
+      this.direct=false;
       pointerId=null;
       this.held=false;
       this.unlockRadius(this.menu);
       document.documentElement.classList.remove('nearby-sliding');
       document.removeEventListener('selectstart',blockSelection,true);
-      this.closeChoices();
+      if(!shortPress)this.closeChoices();
       if(choice)this.confirm(choice);
     };
     const press=()=>{
@@ -288,10 +303,10 @@ class NearbyMap {
       e.preventDefault();
       pointerId=e.pointerId;
       this.button.setPointerCapture(pointerId);
-      document.documentElement.classList.add('nearby-sliding');
-      document.addEventListener('selectstart',blockSelection,true);
+      preventSelection();
       press();
     };
+    this.bindDotGesture(preventSelection,release);
     // Mouse capture can outlive button focus. Only keyboard holds end on blur.
     this.button.onpointermove=e=>{
       if(e.pointerId!==pointerId||this.menu.hidden)return;
@@ -371,6 +386,67 @@ class NearbyMap {
     picker.root.addEventListener('toggle',refreshList);
     picker.search.addEventListener('input',refreshList);
     picker.sourceButtons.all.addEventListener('click',refreshList);
+  }
+  bindDotGesture(preventSelection,release){
+    const map=this.map,node=map.node;
+    const preview=()=>{
+      if(this.direct)return;
+      this.direct=this.held=true;
+      this.pinned=false;
+      this.selected=null;
+      this.menu.hidden=true;
+      this.button.setAttribute('aria-expanded','false');
+      this.picker.root.open=false;
+      this.animateRadius=true;
+      this.flashUntil=performance.now()+1200;
+      this.routes=this.nearest();
+      this.loadGeometry();
+      map.drawPoints();
+    };
+    this.startDotPress=e=>{
+      if(!e.isPrimary||e.button!==0||this.held||map.pickingOrigin)return;
+      e.preventDefault();
+      preventSelection();
+      // Redrawing the labels replaces the dot. Capture on the persistent SVG.
+      node.setPointerCapture(e.pointerId);
+      this.dotPress={id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(preview,250)};
+    };
+    const matches=e=>this.dotPress?.id===e.pointerId;
+    node.addEventListener('pointermove',e=>{
+      if(!matches(e))return;
+      if(Math.hypot(e.clientX-this.dotPress.x,e.clientY-this.dotPress.y)>8)preview();
+      if(this.direct)this.highlight(this.mapChoice(e));
+    });
+    node.addEventListener('pointerup',e=>{
+      if(!matches(e))return;
+      map.didPan=true; // Consume the synthetic click after a captured tap or drag.
+      const tap=!this.direct;
+      release(tap?null:this.mapChoice(e));
+      if(tap)this.togglePinned();
+    });
+    for(const type of ['pointercancel','lostpointercapture']){
+      node.addEventListener(type,e=>{if(matches(e))release();});
+    }
+    this.cancelDot=()=>{if(this.dotPress)release();};
+    node.addEventListener('pointerdown',e=>{if(!e.isPrimary)this.cancelDot();},true);
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')this.cancelDot();});
+  }
+  mapChoice(e){
+    const map=this.map;
+    if(Math.hypot(e.clientX-this.dotPress.x,e.clientY-this.dotPress.y)<16)return null;
+    if(!map.node.contains(document.elementFromPoint(e.clientX,e.clientY)))return null;
+    for(const badge of map.originLayer.querySelectorAll('.nearby-route')){
+      const r=badge.getBoundingClientRect();
+      if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
+        return this.routes.find(route=>route.route_id===badge.dataset.routeId);
+    }
+    const point=map.mouse(e),unit=1/map.node.getScreenCTM().a;
+    const paths=this.routes.map(route=>this.routeGeometry(route)).filter(Boolean);
+    const tolerance=e.pointerType==='touch'?16:9;
+    const hits=contextualHits(paths,[point.x,point.y],p=>map.xy(p),tolerance*unit);
+    // On shared tracks or streets, require a specific badge.
+    if(!hits.length||(hits.length>1&&hits[1].gap-hits[0].gap<2*unit))return null;
+    return this.routes.find(route=>route.route_id===hits[0].route.id);
   }
   togglePinned(){
     if(this.held)return;
@@ -468,8 +544,8 @@ class NearbyMap {
     }else this.map.drawPoints();
   }
   nearest(){
-    return rankedRoutes(this.picker.catalog,this.picker.stops,this.map.origin)
-      .filter(r=>r.distance<=this.picker.radius).slice(0,10);
+    return nearbyChoices(rankedRoutes(this.picker.catalog,this.picker.stops,this.map.origin)
+      .filter(r=>r.distance<=this.picker.radius));
   }
   projectedRadius(){
     return this.picker.radius*this.map.scale/Math.cos(this.map.origin.lat*Math.PI/180);
@@ -554,6 +630,7 @@ class NearbyMap {
     dialog.showModal();
   }
   hide(){
+    this.cancelDot();
     this.message.textContent='';
     if(!this.active)return;
     this.active=false;
@@ -564,7 +641,8 @@ class NearbyMap {
   }
   ready(loaded=true){
     this.loaded=loaded;
-    if(this.active)this.show();
+    if(this.direct){this.routes=this.nearest();this.map.drawPoints();}
+    else if(this.active)this.show();
   }
   show(){
     const {picker,map}=this;
@@ -620,6 +698,10 @@ class NearbyMap {
     }
     map.setView();
   }
+  routeGeometry(route){
+    return this.map.contextRoutes?.routes.find(r=>r.id===route.route_id)
+      ||this.geometry?.find(r=>r.id===route.route_id);
+  }
   drawRouteLines(layer){
     const map=this.map;
     // The SVG projection changes when the main route changes. Reuse path data
@@ -632,8 +714,7 @@ class NearbyMap {
     const routes=this.routes.filter(route=>route!==this.selected).reverse();
     if(this.selected)routes.push(this.selected);
     for(const route of routes){
-      const geometry=map.contextRoutes?.routes.find(r=>r.id===route.route_id)
-        ||this.geometry?.find(r=>r.id===route.route_id);
+      const geometry=this.routeGeometry(route);
       if(!geometry)continue;
       if(!this.pathCache.has(geometry)){
         this.pathCache.set(geometry,map.path({type:'MultiLineString',coordinates:geometry.paths}));
@@ -665,7 +746,8 @@ class NearbyMap {
     const lines=map.el('g',{},root),dots=map.el('g',{},root),labels=map.el('g',{},root);
     const target=map.el('g',{class:'location-target',role:'button',tabindex:0,'pointer-events':'all',
       'aria-label':'Routes near my location','aria-controls':this.menu.id,'aria-expanded':String(!!this.pinned)},root);
-    map.el('title',{},target).textContent=this.pinned?'Close nearby routes':'Show nearby routes';
+    map.el('title',{},target).textContent=this.pinned?'Close nearby routes':'Tap for a list or hold and slide to a route';
+    target.onpointerdown=this.startDotPress;
     map.el('circle',{r:20,fill:'transparent'},target);
     map.el('circle',{class:'nearby-location',r:9,fill:'#167bd5',stroke:'white','stroke-width':3},target);
     target.onclick=e=>{e.stopPropagation();this.togglePinned();};
@@ -684,8 +766,10 @@ class NearbyMap {
     const matrix=map.node.getScreenCTM();
     const left=-matrix.e-ox/unit,top=-matrix.f-oy/unit;
     const menuRight=this.menu.getBoundingClientRect().right;
+    const bounds=this.direct?map.routeFrameArea():null;
+    const rect=map.node.getBoundingClientRect();
     const stops=new Map();
-    const choices=this.selected?[this.selected]:this.routes;
+    const choices=this.selected&&!this.direct?[this.selected]:this.routes;
     for(const {stop,distance} of choices){
       if(stops.has(stop.id))continue;
       const point=originPoint(stop.lat,stop.lon);
@@ -693,22 +777,34 @@ class NearbyMap {
       const x=(sx-ox)/unit,y=(sy-oy)/unit;
       stops.set(stop.id,[x,y]);
       occupied.push([x,y,12,12]);
-      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:this.selected?10:5,fill:this.selected?'#ffd15b':'#fff',stroke:nearbyColor(distance),'stroke-width':2},dots);
+      const active=this.selected?.stop.id===stop.id;
+      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:active?10:5,fill:active?'#ffd15b':'#fff',stroke:nearbyColor(distance),'stroke-width':2},dots);
     }
     for(const route of choices){
       const {stop}=route,[x,y]=stops.get(stop.id),color=nearbyColor(route.distance);
       const name=route.name||route.route_id;
       const label=name.length>15?name.slice(0,14)+'…':name;
       const width=Math.max(40,label.length*8+16),side=width/2+16;
-      // Prefer short leaders. Leave crowded choices in the list.
-      for(const [dx,dy] of [[0,-34],[0,34],[-side,0],[side,0],[-side,-40],[side,-40],[-side,40],[side,40],[0,-78],[0,78]]){
+      // With no list open, spread crowded badges farther from the stop.
+      const offsets=[[0,-34],[0,34],[-side,0],[side,0],[-side,-40],[side,-40],[-side,40],[side,40],[0,-78],[0,78]];
+      if(this.direct){
+        for(let radius=64;radius<=240;radius+=24){
+          for(let i=0;i<16;i++){
+            const angle=i*Math.PI/8;
+            offsets.push([radius*Math.cos(angle),radius*Math.sin(angle)]);
+          }
+        }
+      }
+      for(const [dx,dy] of offsets){
         const px=x+dx,py=y+dy;
         if(px-width/2<left+menuRight||px+width/2>left+innerWidth||py-16<top||py+16>top+innerHeight)continue;
+        if(bounds&&(px-width/2<left+rect.left+bounds[0]||px+width/2>left+rect.left+bounds[2]||
+          py-16<top+rect.top+bounds[1]||py+16>top+rect.top+bounds[3]))continue;
         if(occupied.some(([a,b,w,h])=>Math.abs(px-a)<(width+w)/2+4&&Math.abs(py-b)<20+h/2))continue;
         occupied.push([px,py,width,32]);
         map.el('line',{x1:x,y1:y,x2:px,y2:py,stroke:color,'stroke-width':2},lines);
-        const button=map.el('g',{class:'nearby-route',transform:'translate('+px+' '+py+')','data-stop':stop.id,'data-route-id':route.route_id},labels);
-        map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:color,stroke:'white','stroke-width':2},button);
+        const button=map.el('g',{class:'nearby-route',opacity:this.selected&&this.selected!==route ? .55 : 1,transform:'translate('+px+' '+py+')','data-stop':stop.id,'data-route-id':route.route_id},labels);
+        map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:color,stroke:route===this.selected?'#ffd15b':'white','stroke-width':2},button);
         map.el('text',{'text-anchor':'middle',y:5,fill:'white','font-size':13,'font-weight':650},button).textContent=label;
         break;
       }

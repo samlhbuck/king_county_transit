@@ -323,6 +323,47 @@ let socket;
   await clickAt({x:850,y:380});
   assert.equal(await isOpen(),false,'map click dismisses location choices');
   assert.equal(await evaluate("document.getElementById('map').getAttribute('viewBox')"),boardingView);
+  // Madison & 12th has more than ten closer routes than Capitol Hill Station.
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await send('Page.reload');
+  await sleep(400);
+  for(let i=0;i<300&&!await evaluate("!!document.querySelector('#nearby-map')&&!!document.querySelector('.stop-marker')");i++)await sleep(100);
+  await evaluate(`navigator.geolocation.getCurrentPosition=ok=>ok({coords:{latitude:47.6119,longitude:-122.3163,accuracy:15}});
+    document.getElementById('nearby-map').click()`);
+  await sleep(500);
+  const dot=await dotPosition();
+  const view=()=>evaluate("document.getElementById('map').getAttribute('viewBox')");
+  const startView=await view();
+  const touch=(type,point)=>send('Input.dispatchTouchEvent',{type,touchPoints:point?[point]:[]});
+  for(const end of ['touchCancel','touchEnd']){
+    await touch('touchStart',dot);
+    await sleep(400);
+    assert.ok(await evaluate("document.querySelector('#nearby-choices').hidden&&!document.querySelector('.mobile-route-picker').open"));
+    const badges=await evaluate(`Object.fromEntries([...document.querySelectorAll('.nearby-route')].map(b=>{
+      const r=b.getBoundingClientRect();
+      return [b.textContent,{point:{x:r.x+r.width/2,y:r.y+r.height/2},...b.dataset}];
+    }))`);
+    assert.ok(badges['1 Line']&&badges['2 Line']&&badges['G Line']);
+    for(const name of ['1 Line','2 Line','G Line']){
+      await touch('touchMove',badges[name].point);
+      await sleep(80);
+      assert.equal(await evaluate("document.querySelector('.nearby-highlight')?.dataset.routeId"),badges[name].routeId,name);
+    }
+    assert.equal(await view(),startView,'sliding from location leaves the camera fixed');
+    await touch(end);
+    await sleep(120);
+    assert.ok(await selectionAllowed());
+    assert.equal(await evaluate("!!document.querySelector('.nearby-route,.nearby-line')"),false);
+    assert.equal(await evaluate("document.querySelector('#nearby-confirm').open"),end==='touchEnd');
+    if(end==='touchEnd'){
+      assert.match(await evaluate("document.querySelector('#nearby-confirm').innerText"),/Take G Line.*E Madison St & 12th Ave/s);
+      await evaluate("document.querySelector('#nearby-confirm [value=choose]').click()");
+      for(let i=0;i<300&&!await evaluate("!document.getElementById('route').disabled&&!!document.querySelector('.frontage-stop[aria-pressed=true]')");i++)await sleep(100);
+      assert.equal(await evaluate("document.querySelector('#route').value"),badges['G Line'].routeId);
+      assert.equal(await evaluate("document.querySelector('.frontage-stop[aria-pressed=true]').dataset.boardingId"),badges['G Line'].stop);
+    }
+  }
   assert.deepEqual(exceptions,[]);
   console.log('Route selector: nearby sources, preserved route/viewport, cancellation and responsive picker layout passed');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});
