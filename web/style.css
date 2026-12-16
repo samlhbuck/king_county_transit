@@ -504,3 +504,5 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   from{box-shadow:0 0 0 1px #e7a519aa}
   to{box-shadow:0 0 0 8px #e7a51900}
 }
+
+.map-framing #nearby-map{touch-action:none;user-select:none;-webkit-touch-callout:none;background:#145594;color:white;border-color:white;font-size:13px;min-height:38px}

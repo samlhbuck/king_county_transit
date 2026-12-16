@@ -112,6 +112,34 @@ let socket;
     assert.deepEqual(await pairState(),[id,other,other,id,id]);
     assert.equal(await evaluate("document.getElementById('map').getAttribute('viewBox')"),camera);
   }
+  assert.equal(await evaluate("!!document.querySelector('#nearby-map')"),false);
+  await send('Page.navigate',{url:(process.env.APP_URL||'http://127.0.0.1:8000')+'/?offline=1&nearbyMap=1'});
+  await sleep(300);
+  for(let i=0;i<300&&!await evaluate("!!document.querySelector('#nearby-map')&&!!document.querySelector('.stop-marker')");i++)await sleep(100);
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  const before=await evaluate(`(()=>{
+    navigator.geolocation.getCurrentPosition=ok=>setTimeout(()=>ok({coords:{latitude:47.661,longitude:-122.317,accuracy:15}}),100);
+    const r=document.querySelector('#nearby-map').getBoundingClientRect();
+    return {x:r.x+10,y:r.y+10,width:document.querySelector('#map').viewBox.baseVal.width,route:document.querySelector('#route').value};
+  })()`);
+  const hold=()=>send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:before.x,y:before.y}]});
+  await hold();
+  for(let i=0;i<60&&!await evaluate("!!document.querySelector('.nearby-route')");i++)await sleep(50);
+  assert.ok(await evaluate("!!document.querySelector('.nearby-route')"),'routes during press');
+  assert.ok(await evaluate("document.querySelector('#map').viewBox.baseVal.width")>before.width,'zoom out to include distant location');
+  assert.ok(await evaluate(`(()=>{
+    const dot=document.querySelector('#map circle[fill="#167bd5"]').getBoundingClientRect();
+    return dot.left>0&&dot.right<innerWidth&&dot.top>document.querySelector('.map-framing').getBoundingClientRect().bottom&&dot.bottom<document.querySelector('#frontage-lens').getBoundingClientRect().top;
+  })()`),'location in usable viewport');
+  for(const type of ['touchEnd','touchCancel']){
+    if(type==='touchCancel')await hold();
+    await send('Input.dispatchTouchEvent',{type,touchPoints:[]});
+    await sleep(100);
+    assert.equal(await evaluate("!!document.querySelector('.nearby-route')"),false);
+  }
+  assert.equal(await evaluate("document.querySelector('#route').value"),before.route);
+  await evaluate("document.querySelector('#nearby-map + button').click()");
+  assert.ok(await evaluate("document.querySelector('.mobile-route-picker').open"));
   assert.deepEqual(exceptions,[]);
   console.log('Route selector: nearby sources, preserved route/viewport, cancellation and responsive picker layout passed');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});

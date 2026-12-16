@@ -554,6 +554,7 @@ if (typeof window !== 'undefined') window.RouteMap = class {
       });
       this.el('circle',{cx:x,cy:y,r:(overlaps?3:7)*unit,fill:'#167bd5',stroke:'white','stroke-width':overlaps?1:2,'vector-effect':'non-scaling-stroke'},this.originLayer);
     }
+    this.drawNearby?.(unit);
     this.zoningLayer.style.display=this.options?.zoning?'':'none';
     this.selectionLayer.replaceChildren();this.projectLayer.replaceChildren();this.stopLayer.replaceChildren();
     const showAreas=this.options?.catchments!==false;

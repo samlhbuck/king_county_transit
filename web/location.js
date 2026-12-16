@@ -151,10 +151,17 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     }
     this.originMessage=document.createElement('p');this.originMessage.setAttribute('role','status');
     new MutationObserver(()=>{this.originMessage.textContent=document.getElementById('origin-status').textContent;}).observe(document.getElementById('origin-status'),{childList:true,subtree:true,characterData:true});
-    document.addEventListener('route-origin-selected',e=>{this.source=e.detail.label==='Your location'?'me':'point';this.root.open=true;this.search.value='';this.render();this.summary.focus({preventScroll:true});});
+    if(new URLSearchParams(location.search).get('nearbyMap')==='1')this.preview=new NearbyMap(this);
+    document.addEventListener('route-origin-selected',e=>{
+      this.source=e.detail.label==='Your location'?'me':'point';
+      this.root.open=true;this.search.value='';this.render();
+      if(this.source==='me'&&this.preview)this.preview.show();
+      else this.summary.focus({preventScroll:true});
+    });
     this.root.append(this.summary,sources,this.originMessage,this.search,this.recent,this.note,this.list);native.parentElement.after(this.root);
     this.choose=route=>{
       if(native.disabled)return;
+      this.preview?.hide();
       this.search.blur();this.root.open=false;this.search.value='';
       if(route.stop && route.distance<=1000)chooseNearby(route.route_id,route.stop);
       else{native.value=route.route_id;native.dispatchEvent(new Event('change'));}
@@ -184,6 +191,159 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     };
     this.search.addEventListener('input',this.render);this.root.addEventListener('toggle',()=>{if(!this.root.open)this.search.blur();this.render();});
     document.addEventListener('route-origin-change',this.render);document.addEventListener('route-loaded',event=>{this.history.viewed(event.detail?.routeId);this.render();});
-    this.render();fetch('/api/boarding-stops').then(r=>{if(!r.ok)throw Error();return r.json();}).then(stops=>{this.stops=stops;this.render();}).catch(()=>{this.note.textContent='Nearby distances unavailable. Search any route.';});
+    this.render();
+    fetch('/api/boarding-stops').then(r=>{if(!r.ok)throw Error();return r.json();}).then(stops=>{
+      this.stops=stops;
+      this.render();
+      this.preview?.ready();
+    }).catch(()=>{
+      if(this.preview){this.preview.failed=true;if(this.preview.active)this.root.open=true;this.preview.hide();}
+      this.note.textContent='Nearby distances unavailable. Search any route.';
+    });
   }
 };
+
+// Opt-in map preview of the same boarding choices as the unfiltered nearby list.
+class NearbyMap {
+  constructor(picker){
+    this.picker=picker;
+    this.map=picker.map;
+    const controls=document.querySelector('.map-framing');
+    this.button=document.createElement('button');
+    this.button.id='nearby-map';
+    this.button.textContent='⌖ Routes near me';
+    this.button.title='Hold to preview nearby routes and boarding stops';
+    this.list=document.createElement('button');
+    this.list.hidden=true;
+    controls.prepend(this.button,this.list);
+    this.list.onclick=()=>{
+      picker.root.open=true;
+      picker.summary.focus({preventScroll:true});
+    };
+    const release=()=>{
+      if(!this.held)return;
+      this.held=false;
+      this.map.drawPoints();
+    };
+    const press=()=>{
+      picker.root.open=false;
+      this.held=true;
+      if(this.active)this.show();
+      else{this.pending=true;picker.sourceButtons.me.click();}
+    };
+    this.button.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      this.button.setPointerCapture(e.pointerId);
+      press();
+    };
+    for(const event of ['pointerup','pointercancel','lostpointercapture','blur','keyup']){
+      this.button.addEventListener(event,release);
+    }
+    window.addEventListener('blur',release);
+    this.button.onkeydown=e=>{
+      if(e.key!==' '&&e.key!=='Enter')return;
+      e.preventDefault();
+      if(!e.repeat)press();
+    };
+    this.button.onclick=e=>{if(!e.detail&&!this.held){press();release();}};
+    this.button.oncontextmenu=e=>e.preventDefault();
+    const status=document.getElementById('origin-status');
+    new MutationObserver(()=>{
+      if(this.pending&&!this.active&&status.textContent&&!picker.root.open){
+        if(document.getElementById('use-location').disabled)this.button.textContent='Locating…';
+        else{
+          this.pending=false;
+          this.button.textContent='⌖ Routes near me';
+          picker.root.open=true;
+        }
+      }
+    }).observe(status,{childList:true});
+    document.addEventListener('route-origin-change',()=>this.hide());
+    document.addEventListener('route-location-cancel',()=>this.hide());
+    document.addEventListener('route-loaded',()=>this.hide());
+    this.map.drawNearby=unit=>{if(this.active&&this.loaded&&this.held&&!picker.root.open)this.draw(unit);};
+    picker.root.addEventListener('toggle',()=>{if(this.active)this.map.drawPoints();});
+  }
+  hide(){
+    if(!this.active)return;
+    this.active=false;
+    this.list.hidden=true;
+    this.button.textContent='⌖ Routes near me';
+    this.map.drawPoints();
+  }
+  ready(){
+    this.loaded=true;
+    if(this.active)this.show();
+  }
+  show(){
+    const {picker,map}=this;
+    this.pending=false;
+    if(this.failed){this.button.textContent='⌖ Routes near me';picker.note.textContent='Nearby distances unavailable. Search any route.';return;}
+    this.active=true;
+    if(!this.loaded){picker.root.open=false;return;}
+    this.list.hidden=false;
+    this.routes=rankedRoutes(picker.catalog,picker.stops,map.origin).filter(r=>r.distance<=1000).slice(0,10);
+    this.button.textContent='⌖ Hold for routes';
+    this.list.textContent=this.routes.length?'List':'None · Search';
+    picker.root.open=false;
+    this.button.focus({preventScroll:true});
+    map.interruptRide();
+    const points=[map.origin,...this.routes.map(({stop})=>originPoint(stop.lat,stop.lon))];
+    // Expand the current visible extent, preserving the old map for orientation.
+    const rect=map.node.getBoundingClientRect();
+    const [left,top,right,bottom]=map.routeFrameArea();
+    const unit=1/map.node.getScreenCTM().a;
+    const center=map.mouse({clientX:rect.left+(left+right)/2,clientY:rect.top+(top+bottom)/2});
+    const halfW=Math.max(1,(right-left)/2-40),halfH=Math.max(1,(bottom-top)/2-40);
+    let minX=center.x-halfW*unit,maxX=center.x+halfW*unit;
+    let minY=center.y-halfH*unit,maxY=center.y+halfH*unit;
+    for(const point of points){
+      const [x,y]=map.xy([point.x,point.y]);
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+    }
+    map.view=fittedRouteView([minX,minY,maxX,maxY],rect.width,rect.height,[left,top,right,bottom],40);
+    map.setView();
+  }
+  draw(unit){
+    const map=this.map,layer=map.originLayer;
+    const [ox,oy]=map.xy([map.origin.x,map.origin.y]);
+    // Lay out labels in screen pixels, independent of the route's map scale.
+    const root=map.el('g',{transform:'translate('+ox+' '+oy+') scale('+unit+')'},layer);
+    const lines=map.el('g',{},root),dots=map.el('g',{},root),labels=map.el('g',{},root);
+    const occupied=[[0,0,24,24],[0,-25,40,20]];
+    const matrix=map.node.getScreenCTM();
+    const left=-matrix.e-ox/unit,top=-matrix.f-oy/unit;
+    const stops=new Map();
+    for(const {stop} of this.routes){
+      if(stops.has(stop.id))continue;
+      const point=originPoint(stop.lat,stop.lon);
+      const [sx,sy]=map.xy([point.x,point.y]);
+      const x=(sx-ox)/unit,y=(sy-oy)/unit;
+      stops.set(stop.id,[x,y]);
+      occupied.push([x,y,12,12]);
+      map.el('circle',{cx:x,cy:y,r:5,fill:'#fff',stroke:'#145594','stroke-width':2},dots);
+    }
+    map.el('circle',{r:9,fill:'#167bd5',stroke:'white','stroke-width':3},root);
+    map.el('text',{'text-anchor':'middle',y:-19,fill:'#083968',stroke:'white','stroke-width':4,
+      'paint-order':'stroke','font-size':14,'font-weight':700},root).textContent='You';
+    for(const route of this.routes){
+      const {stop}=route,[x,y]=stops.get(stop.id);
+      const name=route.name||route.route_id;
+      const label=name.length>15?name.slice(0,14)+'…':name;
+      const width=Math.max(40,label.length*8+16),side=width/2+16;
+      // Prefer short leaders. Leave crowded choices in the list.
+      for(const [dx,dy] of [[0,-34],[0,34],[-side,0],[side,0],[-side,-40],[side,-40],[-side,40],[side,40],[0,-78],[0,78]]){
+        const px=x+dx,py=y+dy;
+        if(px-width/2<left||px+width/2>left+innerWidth||py-16<top||py+16>top+innerHeight)continue;
+        if(occupied.some(([a,b,w,h])=>Math.abs(px-a)<(width+w)/2+4&&Math.abs(py-b)<20+h/2))continue;
+        occupied.push([px,py,width,32]);
+        map.el('line',{x1:x,y1:y,x2:px,y2:py,stroke:'#145594','stroke-width':2},lines);
+        const button=map.el('g',{class:'nearby-route',transform:'translate('+px+' '+py+')','data-stop':stop.id},labels);
+        map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:'#145594',stroke:'white','stroke-width':2},button);
+        map.el('text',{'text-anchor':'middle',y:5,fill:'white','font-size':13,'font-weight':650},button).textContent=label;
+        break;
+      }
+    }
+  }
+}
