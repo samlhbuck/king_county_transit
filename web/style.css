@@ -386,11 +386,27 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
     border-radius:12px;box-shadow:0 3px 16px #173c3024;z-index:10
   }
   .route-tools{top:12px;left:12px;width:min(540px,calc(100vw - 96px));padding:6px;
-    flex-flow:row nowrap;align-items:flex-start;gap:6px;z-index:20}
+    flex-flow:row nowrap;align-items:flex-start;gap:6px;z-index:20;
+    max-height:70dvh;overflow:auto;overscroll-behavior:contain}
   .route-tools>button{white-space:nowrap;min-height:42px}
   #desktop-details-toggle{display:block}
   #desktop-details-toggle[aria-expanded=true]{color:white;background:#204f40}
-  .mobile-route-picker{flex:1;min-width:0;max-height:70dvh;overflow:auto;overscroll-behavior:contain}
+  .mobile-route-picker{flex:1;min-width:0}
+  /* Keep the summary beside the toolbar actions and span the expanded rows below them. */
+  @supports (grid-template-columns:subgrid) and selector(details::details-content){
+    .route-tools:has(.mobile-route-picker[open]){display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+    .route-tools>button{grid-row:1;z-index:1}
+    #open-filters{grid-column:2}
+    #desktop-details-toggle{grid-column:3}
+    .mobile-route-picker[open]{display:grid;grid-template-columns:subgrid;grid-area:1/1/auto/-1}
+    .mobile-route-picker[open]>summary{grid-column:1}
+    .mobile-route-picker[open]::details-content{grid-column:1/-1;min-width:0}
+  }
+  @supports not ((grid-template-columns:subgrid) and selector(details::details-content)){
+    .route-tools{flex-wrap:wrap}
+    .mobile-route-picker[open]{flex-basis:100%}
+  }
+  .mobile-route-picker input[type=search]{width:100%;padding:8px 10px;border:1px solid #b8cabb;border-radius:6px}
   .mobile-route-picker>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:42px}
   .route-tools .mobile-route-picker>summary{font-size:16px;line-height:24px;padding:9px 10px;color:#204f40}
   .route-tools .mobile-route-picker>summary:hover{background:#edf4ef;border-radius:6px}

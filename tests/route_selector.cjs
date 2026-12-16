@@ -39,6 +39,26 @@ let socket;
   let ready=false;
   for(let i=0;i<300;i++){ready=await evaluate(`!!document.querySelector('#dashboard:not([hidden]) .stop-marker')`);if(ready)break;await sleep(100);}
   assert.ok(ready,'app loaded');
+  for(const width of [1280,651,390]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<=650});
+    await sleep(200);
+    const layout=await evaluate(`(()=>{
+      const picker=document.querySelector('.mobile-route-picker');
+      const toolbar=picker.closest('.route-tools');
+      const header=[picker.querySelector('summary'),...toolbar.querySelectorAll(':scope > button')];
+      const positions=()=>header.map(el=>[el.offsetWidth,el.getBoundingClientRect().left,el.getBoundingClientRect().top]);
+      const before=positions();
+      picker.querySelector('summary').click();
+      const after=positions();
+      const panel=innerWidth>650 ? toolbar : picker;
+      const usable=panel.clientWidth-parseFloat(getComputedStyle(panel).paddingInlineStart)*2;
+      const widths=['.route-sources','input[type=search]','div:last-child > button'].map(s=>picker.querySelector(s).offsetWidth);
+      picker.querySelector('summary').click();
+      return {before,after,usable,widths};
+    })()`);
+    assert.ok(layout.usable>0 && layout.widths.every(w=>Math.abs(w-layout.usable)<=1),JSON.stringify({width,layout}));
+    if(width>650)assert.deepEqual(layout.after,layout.before,'desktop toolbar stays in place');
+  }
   const selected=await evaluate(`document.getElementById('route').value`);
   const viewport=await evaluate(`document.getElementById('map').getAttribute('viewBox')`);
   await evaluate(`document.querySelector('.mobile-route-picker').open=true;document.querySelectorAll('.route-sources button')[1].click()`);
@@ -93,5 +113,5 @@ let socket;
     assert.equal(await evaluate("document.getElementById('map').getAttribute('viewBox')"),camera);
   }
   assert.deepEqual(exceptions,[]);
-  console.log('Route selector: nearby sources, preserved route/viewport, cancellation and mobile layout passed');
+  console.log('Route selector: nearby sources, preserved route/viewport, cancellation and responsive picker layout passed');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});
