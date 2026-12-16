@@ -331,6 +331,16 @@ Keep measures separate rather than collapsing them into a universal good/bad sco
 - Pedestrian burden: crossing distance, speed/volume proxies, sidewalk conditions, grade.
 - Exposure: traffic and environmental proxies, trees, shelters, weather, with uncertainty.
 Future example: take a bus out, run 4–6 scenic miles home, and keep frequent-transit options nearby in case I want to bail out. Users should be able to express their own preferences or accessibility constraints. Do not claim a road-class/noise proxy is a direct personal pollution measurement.
+
+61 — Plot a ride to take later [PROPOSAL · UNRANKED]
+
+Start wherever you are or choose a point on the map. Explore by bus without needing a destination in advance. Save the journey you discover so you can follow it in person.
+
+- Proposed interaction. Choose a boarding stop and direction, then scrub along the route. A temporary marker shows where you would be. Scrubbing back to inspect something edits the preview. Choosing **Get off here** or confirming a transfer commits that leg. Continue exploring from the new stop, undo the last leg or finish the ride.
+- Save a map trace and a short stop-by-stop itinerary on this device. For each leg keep the route, destination sign if known, branch, direction and exact boarding and exit occurrences. Distinguish the two platforms at a transfer. Flag any unverified walk between them. Let people reopen or delete a ride.
+- Keep the exploration marker distinct from the one-time location dot and live tracking (42). Save chosen transit legs without storing raw GPS history. Show what still needs checking before travel, including service times and any changes to stops or branches.
+- First test. Plot 67 → 44 → 67, scrub backward while exploring, save and reopen. Can someone identify where to board, transfer and get off without retracing their exploration? Also check that a Route 2 ride to Madrona retains the correct branch.
+
 6. Completed work and verification ledger (original items 1–23)
 Keep this section so agents do not repeatedly reimplement completed work. Detailed requirements were established in earlier priorities.md; the statuses below reflect the last local implementation report, not confirmed deployment.
 | Items | Prior work | Checkpoint |
