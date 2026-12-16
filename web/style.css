@@ -517,6 +517,11 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   overflow:hidden;user-select:none;touch-action:none
 }
 #nearby-choices [role=listbox]{display:contents}
+#nearby-choices.radius-drag{grid-template-rows:minmax(0,1fr) auto}
+#nearby-choices.radius-drag [role=listbox]{display:grid;grid-column:1/-1;grid-template-columns:inherit;align-content:start;overflow:hidden}
+.mobile-route-picker>.radius-drag{display:flex;flex-direction:column}
+.mobile-route-picker>.radius-drag>*{flex:none}
+.mobile-route-picker>.radius-drag .nearby-radius{margin-top:auto}
 #nearby-choices [role=option]{display:flex;align-items:center;justify-content:space-between;gap:6px;
   padding:0 10px;height:var(--height);border-bottom:1px solid #dce6df;font-size:14px}
 #nearby-choices strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -531,14 +536,14 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   #nearby-choices [role=option]{justify-content:center;padding:0 4px}
   #nearby-choices span{display:none}
 }
-.nearby-radius{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;
-  position:sticky;bottom:0;background:#eaf4ff;color:#124877;font-size:13px;font-weight:600;
+html.nearby-sliding,html.nearby-sliding *,#nearby-map,#nearby-choices{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
+}
+.nearby-radius{display:grid;grid-template-columns:1fr auto;grid-column:1/-1;padding:7px 10px 0;
+  position:sticky;bottom:0;background:#eaf4ff;color:#124877;font-size:12px;font-weight:600;
   border-top:1px solid #bed7ec;font-variant-numeric:tabular-nums}
-.nearby-radius button,.mobile-route-picker .nearby-radius button{
-  min-height:42px;width:40px;margin:0;padding:0;background:transparent;border:0;
-  color:inherit;font-size:20px;text-align:center}
-.nearby-radius button:disabled{opacity:.35}
-.nearby-radius button:hover:not(:disabled){background:#cee5fa}
+.nearby-radius input[type=range]{grid-column:1/-1;width:100%;min-width:0;height:38px;min-height:0;
+  margin:0;padding:0;accent-color:#145594;cursor:pointer;touch-action:none}
 .location-target,#nearby-choices [role=option]{cursor:pointer}
 .location-target:is(:hover,:focus-visible) .nearby-location{stroke:#083968}
 #nearby-choices [role=option]{border-left:5px solid var(--distance-color)}

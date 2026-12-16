@@ -192,7 +192,10 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
         const title=document.createElement('p');title.textContent='Recent routes';this.recent.append(title);
         for(const route of recent){const button=document.createElement('button');button.type='button';button.textContent=route.name||route.route_id;button.setAttribute('aria-label',`Return to ${route.name||route.route_id}`);button.addEventListener('click',()=>this.choose(route));this.recent.append(button);}
       }
-      this.list.replaceChildren();
+      // Leave the live slider connected while filtering so Safari retains the drag.
+      const radius=this.preview&&this.source==='me'&&origin&&!query?this.preview.radiusControl(this.list):null;
+      if(radius)this.list.querySelectorAll(':scope > button').forEach(button=>button.remove());
+      else this.list.replaceChildren();
       for(const route of (query?routes:routes.slice(0,10))){
         const button=document.createElement('button');button.type='button';
         button.textContent=[route.name||route.route_id,route.description||route.long_name,Number.isFinite(route.distance)?routeUnits.shortMeters(route.distance):null].filter(Boolean).join(' · ');
@@ -200,9 +203,8 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
           button.style.borderLeft='5px solid '+nearbyColor(route.distance);
         }
         button.setAttribute('aria-pressed',String(native.value===route.route_id));
-        button.addEventListener('click',()=>this.choose(route));this.list.append(button);
+        button.addEventListener('click',()=>this.choose(route));this.list.insertBefore(button,radius);
       }
-      if(this.preview&&this.source==='me'&&origin&&!query)this.list.append(this.preview.radiusControl());
     };
     this.search.addEventListener('input',this.render);this.root.addEventListener('toggle',()=>{if(!this.root.open)this.search.blur();this.render();});
     document.addEventListener('units-change',this.render);
@@ -258,17 +260,20 @@ class NearbyMap {
       picker.summary.focus({preventScroll:true});
     };
     let pointerId=null;
+    const blockSelection=e=>e.preventDefault();
     const release=(choice=null)=>{
       if(!this.held)return;
       pointerId=null;
       this.held=false;
+      this.unlockRadius(this.menu);
+      document.documentElement.classList.remove('nearby-sliding');
+      document.removeEventListener('selectstart',blockSelection,true);
       this.closeChoices();
       if(choice)this.confirm(choice);
     };
     const press=()=>{
       this.dismissPinned();
       picker.root.open=false;
-      this.lastStep=0;
       this.adjusting=false;
       this.animateRadius=true;
       this.held=true;
@@ -280,26 +285,21 @@ class NearbyMap {
     };
     this.button.onpointerdown=e=>{
       if(!e.isPrimary||e.button!==0)return;
+      e.preventDefault();
       pointerId=e.pointerId;
       this.button.setPointerCapture(pointerId);
+      document.documentElement.classList.add('nearby-sliding');
+      document.addEventListener('selectstart',blockSelection,true);
       press();
     };
     // Mouse capture can outlive button focus. Only keyboard holds end on blur.
     this.button.onpointermove=e=>{
       if(e.pointerId!==pointerId||this.menu.hidden)return;
-      const step=this.stepAt(e);
-      if(step&&step!==this.lastStep){
-        this.adjusting=true;
-        this.adjustRadius(step);
-      }
-      this.lastStep=step;
-      this.highlight(this.adjusting?null:this.choiceAt(e));
+      if(!this.slideRadius(e))this.highlight(this.choiceAt(e));
     };
     this.button.onpointerup=e=>{
       if(e.pointerId!==pointerId)return;
-      const step=this.menu.hidden?0:this.stepAt(e);
-      if(step&&!this.lastStep)this.adjustRadius(step);
-      release(this.menu.hidden||step||this.adjusting?null:this.choiceAt(e));
+      release(this.menu.hidden||this.slideRadius(e)?null:this.choiceAt(e));
     };
     for(const event of ['pointercancel','lostpointercapture']){
       this.button.addEventListener(event,e=>{if(e.pointerId===pointerId)release();});
@@ -309,11 +309,12 @@ class NearbyMap {
       if(pointerId===null&&(e.key===' '||e.key==='Enter'))release(this.selected);
     });
     window.addEventListener('blur',()=>release());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
     this.button.onkeydown=e=>{
       if(e.key==='Escape'){release();return;}
       if(!this.menu.hidden&&['+','=','-'].includes(e.key)){
         e.preventDefault();
-        this.adjustRadius(e.key==='-'?-1:1);
+        this.adjustRadius(picker.radius+(e.key==='-'?-250:250));
         return;
       }
       if(!this.menu.hidden&&this.routes.length&&['ArrowDown','ArrowUp'].includes(e.key)){
@@ -403,41 +404,68 @@ class NearbyMap {
       // The boarding stop remains usable even if linework is unavailable.
     }finally{this.loadingGeometry=false;}
   }
-  radiusControl(){
-    const bar=document.createElement('div');
-    bar.className='nearby-radius';
-    const label=document.createElement('output');
-    label.textContent=routeUnits.radius(this.picker.radius);
-    label.setAttribute('aria-label','Search radius');
-    for(const step of [-1,1]){
-      const button=document.createElement('button');
-      button.type='button';
-      button.dataset.step=step;
-      button.textContent=step<0?'−':'+';
-      button.setAttribute('aria-label',(step<0?'Decrease':'Increase')+' search radius');
-      button.disabled=this.picker.radius===(step<0?250:3000);
-      button.onclick=()=>this.adjustRadius(step);
-      bar.append(button);
-      if(step<0)bar.append(label);
+  lockRadius(parent){
+    // Hold the track still as rows enter or leave the search area.
+    parent.style.height=parent.offsetHeight+'px';
+    parent.classList.add('radius-drag');
+  }
+  unlockRadius(parent){
+    parent.classList.remove('radius-drag');
+    parent.style.removeProperty('height');
+  }
+  radiusControl(parent){
+    let bar=parent.querySelector('.nearby-radius');
+    if(!bar){
+      bar=document.createElement('div');
+      bar.className='nearby-radius';
+      const slider=document.createElement('input');
+      slider.type='range';
+      slider.min=250;
+      slider.max=3000;
+      slider.step=250;
+      slider.setAttribute('aria-label','Search radius');
+      slider.onpointerdown=()=>this.lockRadius(parent);
+      slider.onpointerup=slider.onpointercancel=slider.onlostpointercapture=slider.onblur=()=>this.unlockRadius(parent);
+      slider.oninput=()=>this.adjustRadius(slider.valueAsNumber);
+      bar.append('Radius ',document.createElement('output'),slider);
+      parent.append(bar);
     }
+    const slider=bar.querySelector('input'),label=routeUnits.radius(this.picker.radius);
+    slider.value=this.picker.radius;
+    slider.setAttribute('aria-valuetext',label);
+    bar.querySelector('output').textContent=label;
     return bar;
   }
-  stepAt(event){
-    const button=document.elementFromPoint(event.clientX,event.clientY)?.closest('#nearby-choices [data-step]');
-    return Number(button?.dataset.step||0);
+  slideRadius(event){
+    // The hold button owns pointer capture. Forward horizontal movement once
+    // the pointer enters the range, even if filtering shifts the rows above.
+    const slider=this.menu.querySelector('input[type=range]');
+    if(!slider)return false;
+    const rect=slider.getBoundingClientRect();
+    if(!this.adjusting){
+      if(event.clientY<rect.top||event.clientY>rect.bottom||event.clientX<rect.left||event.clientX>rect.right)return false;
+      this.adjusting=true;
+      this.lockRadius(this.menu);
+      this.highlight(null);
+    }
+    const fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+    slider.value=Number(slider.min)+fraction*(slider.max-slider.min);
+    this.adjustRadius(slider.valueAsNumber);
+    return true;
   }
-  adjustRadius(step){
+  adjustRadius(meters){
     const picker=this.picker;
-    const next=Math.max(250,Math.min(3000,picker.radius+step*250));
+    const next=Math.max(250,Math.min(3000,meters));
     if(next===picker.radius)return;
     picker.radius=next;
     picker.render();
-    if(this.held||this.pinned)this.show();
-    else{
-      this.routes=this.nearest();
-      this.message.textContent=this.routes.length?'':'No cached routes nearby.';
-      this.map.drawPoints();
-    }
+    this.routes=this.nearest();
+    this.selected=null;
+    this.message.textContent=this.routes.length?'':'No cached routes nearby.';
+    if(this.held||this.pinned){
+      this.openChoices();
+      this.fitSearchCircle();
+    }else this.map.drawPoints();
   }
   nearest(){
     return rankedRoutes(this.picker.catalog,this.picker.stops,this.map.origin)
@@ -454,12 +482,14 @@ class NearbyMap {
     const options=document.createElement('div');
     options.setAttribute('role','listbox');
     options.setAttribute('aria-label','Nearby routes');
-    this.menu.replaceChildren(options);
+    const previous=this.menu.querySelector('[role=listbox]');
+    if(previous)previous.replaceWith(options);
+    else this.menu.prepend(options);
     const anchor=this.button.getBoundingClientRect();
-    const available=innerHeight-anchor.bottom-66;
+    const available=innerHeight-anchor.bottom-86;
     const rows=Math.max(1,Math.floor(available/34));
     const columns=Math.max(1,Math.ceil(this.routes.length/rows));
-    this.menu.style.setProperty('--columns',columns);
+    if(!this.menu.classList.contains('radius-drag'))this.menu.style.setProperty('--columns',columns);
     this.menu.style.setProperty('--height',Math.min(42,Math.floor(available/Math.max(1,Math.ceil(this.routes.length/columns))))+'px');
     this.menu.style.left=anchor.left+'px';
     this.menu.style.top=anchor.bottom+5+'px';
@@ -488,7 +518,7 @@ class NearbyMap {
       item.append(name,distance);
       options.append(item);
     }
-    this.menu.append(this.radiusControl());
+    this.radiusControl(this.menu);
     this.menu.hidden=false;
     this.button.setAttribute('aria-expanded','true');
   }
@@ -568,8 +598,14 @@ class NearbyMap {
       minY=Math.min(minY,y);maxY=Math.max(maxY,y);
     }
     map.view=fittedRouteView([minX,minY,maxX,maxY],rect.width,rect.height,[left,top,right,bottom],40);
-    // Fit the complete search circle next to the temporary list.
+    this.fitSearchCircle();
+  }
+  fitSearchCircle(){
+    const map=this.map;
     if(!this.menu.hidden){
+      const rect=map.node.getBoundingClientRect();
+      const [,top,right,bottom]=map.routeFrameArea();
+      if(this.restingView)map.view=this.restingView;
       const inset=this.menu.getBoundingClientRect().right-rect.left+6;
       const [x,y]=map.xy([map.origin.x,map.origin.y]),r=this.projectedRadius();
       const scale=map.view[2]/rect.width;
@@ -637,7 +673,7 @@ class NearbyMap {
       if(e.key==='Enter'||e.key===' '){
         e.preventDefault();
         this.togglePinned();
-        if(this.pinned)this.menu.querySelector('[role=option],button:not(:disabled)')?.focus({preventScroll:true});
+        if(this.pinned)this.menu.querySelector('[role=option],input[type=range]')?.focus({preventScroll:true});
       }
     };
     if(!(this.held||this.pinned)||this.picker.root.open)return;
