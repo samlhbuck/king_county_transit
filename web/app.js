@@ -486,6 +486,26 @@ if (typeof document !== 'undefined') {
       target.append(node);
     }
   }
+  const pairControls=$('boarding-pair');
+  for(const button of pairControls.children){
+    button.addEventListener('click',()=>{
+      if(button.getAttribute('aria-pressed')!=='true')routeMap.selectStop(selected,false,button.dataset.boardingId);
+    });
+  }
+  function renderPair(stop){
+    const pair=boardingPair(stop,frontageLens.profile,frontageLens.opposite,selectedBoardingId);
+    pairControls.hidden=!pair;
+    if(!pair)return null;
+    // Keep controls in stable order and retain keyboard focus when switching.
+    stop.oba_stop_ids.forEach((id,index)=>{
+      const button=pairControls.children[index];
+      const active=id===pair.active.id;
+      button.dataset.boardingId=id;
+      button.setAttribute('aria-pressed',String(active));
+      button.textContent='Toward '+(active?pair.active:pair.opposite).toward;
+    });
+    return pair;
+  }
   function render() {
     if (!data) return;
     updateGuide();
@@ -528,12 +548,14 @@ if (typeof document !== 'undefined') {
     $('back-route').hidden = !navigation.length;
     $('back-route').textContent = navigation.length ? 'Back to '+navigation.at(-1).label : '';
     // Keep transit independent of the retired development dashboard (items 30/33).
+    const pair=renderPair(stop);
+    const boardingId=pair?.active.id||selectedBoardingId;
     routeMap.update([],selected,{
-      direction,boardingId:selectedBoardingId,topStops:[],projects:false,catchments:false,
+      direction,boardingId,pair,topStops:[],projects:false,catchments:false,
       geography:$('show-geography').checked,basemapStyle:$('basemap-style').value,
       zoning:$('show-zoning').checked
     });
-    frontageLens.highlightStop(stop,selectedBoardingId);
+    frontageLens.highlightStop(stop,boardingId,pair);
     $('focus-stop').disabled = !selected;
     $('map-all-stops').disabled=!selected;
     if(!selected)$('map-all-stops').checked=true;

@@ -43,3 +43,18 @@ console.log('Profile interpolation follows bends, endpoints and clamped distance
   assert.equal(opposingProfile(loop,[loop,reversed]),reversed);
   assert.equal(reversePosition(loop,reversed,.25).fraction,.75);
 }
+{
+  const {boardingPair}=require('../web/frontage.js');
+  const stop={oba_stop_ids:['a','b']};
+  const active={stops:[{id:'a'},{id:'end',name:'East'}]};
+  const opposite={stops:[{id:'b'},{id:'start',name:'West'}]};
+  assert.deepEqual(boardingPair(stop,active,opposite,'a'),{
+    active:{id:'a',toward:'East'},opposite:{id:'b',toward:'West'}
+  });
+  assert.equal(boardingPair(stop,active,null),null);
+  assert.equal(boardingPair(stop,active,active),null);
+  assert.equal(boardingPair(stop,active,opposite,'b'),null);
+  assert.equal(boardingPair({oba_stop_ids:['a','b','c']},active,opposite),null);
+  assert.equal(boardingPair(stop,active,{stops:[{id:'b'},...opposite.stops]}),null);
+  assert.equal(boardingPair(stop,active,{stops:[{id:'c',name:'West'}]}),null);
+}

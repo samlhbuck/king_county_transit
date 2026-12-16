@@ -77,8 +77,21 @@ function orientProfile(profile){
     elevation:profile.elevation?{...profile.elevation,samples:profile.elevation.samples.map((s,i,rows)=>({...s,distanceFeet:length-s.distanceFeet,breakBefore:!!rows[i+1]?.breakBefore})).reverse()}:null,
     sections:profile.sections?.map(interval).reverse()};
 }
+// A physical stop can contain multiple platforms. Pair only two distinct,
+// unambiguous occurrences on the selected route's opposing traversals.
+function boardingPair(stop,active,opposite,boardingId){
+  const ids=stop?.oba_stop_ids;
+  if(ids?.length!==2||!active||!opposite)return null;
+  const occurrence=profile=>profile.stops.filter(s=>ids.includes(s.id));
+  const a=occurrence(active),b=occurrence(opposite);
+  if(a.length!==1||b.length!==1||a[0].id===b[0].id)return null;
+  if(boardingId&&boardingId!==a[0].id)return null;
+  const toward=active.stops.at(-1)?.name,returnToward=opposite.stops.at(-1)?.name;
+  if(!toward||!returnToward||toward===returnToward)return null;
+  return {active:{id:a[0].id,toward},opposite:{id:b[0].id,toward:returnToward}};
+}
 function frontageColor(name){return (typeof window!=='undefined'?window.zoningColor:require('./map.js').zoningColor)(name);}
-if(typeof module!=='undefined')module.exports={profilePosition,nearestProfilePosition,frontageColor,orientProfile,opposingProfile,reversePosition};
+if(typeof module!=='undefined')module.exports={boardingPair,profilePosition,nearestProfilePosition,frontageColor,orientProfile,opposingProfile,reversePosition};
 if(typeof window!=='undefined')window.FrontageLens=class{
   constructor(map,selectStop,changeDirection){
     this.map=map;this.selectStop=selectStop;this.selectedBoardingIds=[];
@@ -178,7 +191,7 @@ if(typeof window!=='undefined')window.FrontageLens=class{
       const projection=reversePosition(this.opposite,profile,stop.distanceFeet/this.opposite.lengthFeet,boarding);
       if(!projection)continue;
       const tick=document.createElement('span');
-      tick.className='frontage-opposite-stop';tick.title=stop.name;
+      tick.className='frontage-opposite-stop';tick.title=stop.name;tick.dataset.boardingId=stop.id;
       tick.style.left=`${projection.fraction*100}%`;
       oppositeTicks.append(tick);
     }
@@ -240,7 +253,10 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     this.map.setProfilePin(this.position);
     this.changeDirection?.(target.directionId,this.indexStop?.id);
   }
-  highlightStop(stop,boardingId){
+  highlightStop(stop,boardingId,pair){
+    for(const tick of document.querySelectorAll('.frontage-opposite-stop')){
+      tick.classList.toggle('paired-tick',tick.dataset.boardingId===pair?.opposite.id);
+    }
     this.selectedBoardingIds=boardingId?[boardingId]:stop?.oba_stop_ids||[];
     for(const tick of document.querySelectorAll('#frontage-stops .frontage-stop'))tick.setAttribute('aria-pressed',String(this.selectedBoardingIds.includes(tick.dataset.boardingId)));
   }

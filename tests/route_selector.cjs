@@ -76,6 +76,21 @@ let socket;
         Math.round(parseFloat(tick.style.left)*10)===Number(document.getElementById('frontage-position').value),
         Math.abs(box.x+box.width/2-innerWidth/2)<25&&Math.abs(box.y+box.height/2-innerHeight/2)<25];
     })()`),[id,id,true,true]);
+    const other=id==='1_107'?'1_123':'1_107';
+    const pairState=()=>evaluate(`[
+      document.querySelector('.selected-stop-ring').parentElement.dataset.boardingId,
+      document.querySelector('.opposite-stop-ring').parentElement.dataset.boardingId,
+      document.querySelector('.paired-tick').dataset.boardingId,
+      document.querySelector('#boarding-pair [aria-pressed=true]').dataset.boardingId,
+      document.querySelector('.frontage-stop[aria-pressed=true]').dataset.boardingId
+    ]`);
+    assert.deepEqual(await pairState(),[id,other,other,id,id]);
+    const camera=await evaluate("document.getElementById('map').getAttribute('viewBox')");
+    await evaluate(`document.getElementById('mobile-details').click();document.querySelector('#boarding-pair [aria-pressed=false]').click()`);
+    assert.deepEqual(await pairState(),[other,id,id,other,other]);
+    await evaluate(`document.getElementById('mobile-close-details').click();document.querySelector('.opposite-stop-ring').parentElement.dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+    assert.deepEqual(await pairState(),[id,other,other,id,id]);
+    assert.equal(await evaluate("document.getElementById('map').getAttribute('viewBox')"),camera);
   }
   assert.deepEqual(exceptions,[]);
   console.log('Route selector: nearby sources, preserved route/viewport, cancellation and mobile layout passed');

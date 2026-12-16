@@ -545,7 +545,13 @@ if (typeof window !== 'undefined') window.RouteMap = class {
     if(this.origin){
       const [x,y]=this.xy([this.origin.x,this.origin.y]);
       if(this.origin.accuracy)this.el('circle',{cx:x,cy:y,r:this.origin.accuracy/Math.cos(this.origin.lat*Math.PI/180)*this.scale,fill:'#167bd5','fill-opacity':.12,stroke:'#167bd5','stroke-width':1,'vector-effect':'non-scaling-stroke'},this.originLayer);
-      this.el('circle',{cx:x,cy:y,r:7*unit,fill:'#167bd5',stroke:'white','stroke-width':2,'vector-effect':'non-scaling-stroke'},this.originLayer);
+      // At the boarding point keep both the location dot and the stop ring legible.
+      const overlaps=this.data.boardingStops?.some(stop=>{
+        if(stop.id!==this.options?.boardingId&&stop.id!==this.options?.pair?.opposite.id)return false;
+        const [sx,sy]=this.xy([stop.x,stop.y]);
+        return Math.hypot(x-sx,y-sy)<10*unit;
+      });
+      this.el('circle',{cx:x,cy:y,r:(overlaps?3:7)*unit,fill:'#167bd5',stroke:'white','stroke-width':overlaps?1:2,'vector-effect':'non-scaling-stroke'},this.originLayer);
     }
     this.zoningLayer.style.display=this.options?.zoning?'':'none';
     this.selectionLayer.replaceChildren();this.projectLayer.replaceChildren();this.stopLayer.replaceChildren();
@@ -615,10 +621,11 @@ if (typeof window !== 'undefined') window.RouteMap = class {
     const selected=points.find(s=>(s.physicalId||s.id)===this.selected&&s.id===this.options?.boardingId)
       || points.find(s=>(s.physicalId||s.id)===this.selected&&(!direction||s.directions?.includes(direction)))
       || points.find(s=>(s.physicalId||s.id)===this.selected);
+    const pairedId=this.options?.pair?.opposite.id;
     const symbols=points.map(stop=>({...stop,radius:this.options?.topStops?.includes(stop.physicalId||stop.id)
-      ? 12 : stop===selected?12:9}));
+      ? 12 : stop===selected?12:stop.id===pairedId?10:9}));
     const activeStops=new Set(this.activeBoardingIds||[]);
-    const priority=stop=>stop.id===selected?.id?2:activeStops.has(stop.id)?1:0;
+    const priority=stop=>stop.id===selected?.id?3:stop.id===pairedId?2:activeStops.has(stop.id)?1:0;
     const visible=this.showAllRouteStops?symbols:legibleStopPoints(symbols.sort((a,b)=>priority(b)-priority(a)));
     for(const stop of visible){
       const hitRadius=this.showAllRouteStops?22:visible.reduce((radius,other)=>other===stop?radius:
@@ -655,11 +662,19 @@ if (typeof window !== 'undefined') window.RouteMap = class {
       this.startCue?.setAttribute('transform',node.getAttribute('transform'));
       this.el('circle',{class:'selected-stop-ring',r:11,fill:'none','pointer-events':'none'},node);
     }
+    const pair=this.options?.pair;
+    const opposite=pair&&stop.id===pair.opposite.id;
+    if(opposite){
+      node.setAttribute('opacity',1);
+      this.el('circle',{class:'opposite-stop-ring',r:8,fill:'white','pointer-events':'none'},node);
+    }
     this.el('circle',{class:'stop-hit-target',r:hitRadius,fill:'transparent','pointer-events':'all'},node);
     if(this.options?.topStops?.includes(id))this.el('circle',{class:'top-stop',r:10,fill:'none',stroke:'#b87800','stroke-width':3},node);
     this.el('rect',{class:'stop-symbol',x:selected?-7:-5,y:selected?-7:-5,width:selected?14:10,height:selected?14:10,rx:3,fill:'#173f57',stroke:'white','stroke-width':2},node);
-    this.el('title',{},node).textContent=stop.fullName||stop.name;
-    this.button(node,`Select ${stop.name}`,()=>{
+    const side=opposite?pair.opposite:selected?pair?.active:null;
+    const suffix=side?' · toward '+side.toward:'';
+    this.el('title',{},node).textContent=(stop.fullName||stop.name)+suffix;
+    this.button(node,`Select ${stop.name}${suffix}`,()=>{
       const now=Date.now();
       const double=this.lastStopTap?.id===stop.id && now-this.lastStopTap.time<400;
       this.lastStopTap=double?null:{id:stop.id,time:now};
