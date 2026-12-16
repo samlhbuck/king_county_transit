@@ -694,14 +694,32 @@ if (typeof document !== 'undefined') {
   for (const id of ['start', 'end']) $(id).addEventListener('change', () => { markPreset('custom'); render(); });
   for (const button of document.querySelectorAll('[data-preset]')) button.addEventListener('click', () => applyPreset(button.dataset.preset));
   for (const button of document.querySelectorAll('[data-chart-metric]')) button.addEventListener('click', () => { $('metric').value = button.dataset.chartMetric; render(); });
-  for (const id of ['open-filters','edit-filters']) $(id).addEventListener('click',()=>$('filter-dialog').showModal());
+  const filterDialog=$('filter-dialog');
+  for (const id of ['open-filters','edit-filters']) $(id).addEventListener('click',()=>filterDialog.showModal());
+  // Older browsers retarget backdrop events to the dialog but do not
+  // implement closedby="any". Require a complete click on the backdrop.
+  if(!('closedBy' in filterDialog)){
+    let startedOutside=false;
+    const outside=event=>{
+      if(event.target!==filterDialog)return false;
+      const {left,right,top,bottom}=filterDialog.getBoundingClientRect();
+      return event.clientX<left||event.clientX>=right||event.clientY<top||event.clientY>=bottom;
+    };
+    filterDialog.addEventListener('pointerdown',event=>{startedOutside=event.button===0&&outside(event);});
+    filterDialog.addEventListener('pointercancel',()=>{startedOutside=false;});
+    filterDialog.addEventListener('close',()=>{startedOutside=false;});
+    filterDialog.addEventListener('click',event=>{
+      if(startedOutside&&outside(event))filterDialog.close();
+      startedOutside=false;
+    });
+  }
   $('sidebar-metric').addEventListener('change',()=>{$('metric').value=$('sidebar-metric').value;render();});
   if(routeMap.contextRoutes){
     const back=document.createElement('button');back.id='context-route-back';back.textContent='← Previous route';back.hidden=true;back.onclick=()=>$('back-route').click();document.querySelector('.map-framing').append(back);
     document.addEventListener('route-loaded',()=>{back.hidden=!navigation.length;back.title=navigation.at(-1)?.label||'';});
   }
   $('back-route').addEventListener('click',()=>{if(busy || !navigation.length)return;const restore=navigation.at(-1);$('route').value=restore.route;load(false,{restore});});
-  $('close-filters').addEventListener('click',()=>$('filter-dialog').close());
+  $('close-filters').addEventListener('click',()=>filterDialog.close());
   $('stop').addEventListener('change', e => selectStop(e.target.value));
   function stepStop(delta){
     const options=Array.from($('stop').options).filter(o=>o.value);
