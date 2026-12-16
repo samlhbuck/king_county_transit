@@ -112,6 +112,15 @@ if(typeof window!=='undefined')window.FrontageLens=class{
       }
     });
     this.elevation=new window.ElevationLens(this);
+    document.addEventListener('units-change',()=>{
+      if(this.method)document.getElementById('frontage-method').textContent=routeUnits.methodology(this.method);
+      if(!this.profile)return;
+      this.updateLength();
+      this.elevation.draw();
+      this.elevation.update(this.position?.distance??0);
+      if(!document.getElementById('frontage-distance').hidden)this.showDistance();
+      this.updateDistanceText();
+    });
     this.path.addEventListener('change',()=>this.showPath());
     this.slider.addEventListener('input',()=>{this.startRide(Number(this.slider.value)/1000);this.preview(Number(this.slider.value)/1000,true);this.showDistance();});
     const strip=document.getElementById('frontage-strip');
@@ -137,11 +146,23 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     if(this.map.rideFollow&&!this.scrubbing&&this.profile)this.map.beginRide(profilePosition(this.profile,fraction));
     this.scrubbing=true;
   }
+  updateDistanceText(){
+    if(!this.position)return;
+    const text=routeUnits.route(this.position.distance,2)+this.distanceContext;
+    const suggest=this.reverseButton.classList.contains('suggest-reverse');
+    this.slider.setAttribute('aria-valuetext',suggest?text+' · Use Reverse to explore the other direction.':text);
+    document.getElementById('frontage-readout').textContent=text;
+  }
+  updateLength(){
+    const button=document.getElementById('frontage-length');
+    button.textContent=routeUnits.route(this.profile.lengthFeet);
+    button.setAttribute('aria-label',button.textContent+' · '+button.title);
+  }
   showDistance(){
     if(!this.profile)return;
     const fraction=Number(this.slider.value)/1000;
     const readout=document.getElementById('frontage-distance');
-    readout.textContent=`${(fraction*this.profile.lengthFeet/5280).toFixed(2)} mi`;
+    readout.textContent=routeUnits.route(fraction*this.profile.lengthFeet,2);
     readout.style.left=`${Math.max(6,Math.min(94,fraction*100))}%`;readout.hidden=false;
   }
   load(data,handoff=null){
@@ -161,7 +182,8 @@ if(typeof window!=='undefined')window.FrontageLens=class{
       if(candidates[0]&&(handoff.contextual||candidates[0].nearest.gap<=2000))this.path.value=candidates[0].profile.id;
     }
     document.getElementById('frontage-content').hidden=!this.profiles.length;
-    document.getElementById('frontage-method').textContent=data.zoning?.frontage?.method || 'Adjacent zoning is unavailable for this route. An imported zoning source is required.';
+    this.method=data.zoning?.frontage?.method || 'Adjacent zoning is unavailable for this route. An imported zoning source is required.';
+    document.getElementById('frontage-method').textContent=routeUnits.methodology(this.method);
     const sources=data.zoning?.sources || [];
     const loaded=sources.filter(s=>s.available).map(s=>s.name);
     const missing=sources.filter(s=>!s.available).map(s=>s.name);
@@ -232,7 +254,7 @@ if(typeof window!=='undefined')window.FrontageLens=class{
       tick.addEventListener('click',()=>{this.preview(stop.distanceFeet/profile.lengthFeet,false);this.selectStop?.(stop.id,profile.name);});ticks.append(tick);
       tick.addEventListener('dblclick',()=>this.selectStop?.(stop.id,profile.name,{inspect:true}));
     }
-    document.getElementById('frontage-length').textContent=`${(profile.lengthFeet/5280).toFixed(1)} mi`;
+    this.updateLength();
     const first=profile.stops[0],last=profile.stops.at(-1);
     document.getElementById('frontage-endpoints').textContent=first&&last?`${first.name} → ${last.name}`:'Start → End';
     const nearest=handoff?.origin?nearestProfilePosition(profile,handoff.origin):null;
@@ -296,12 +318,11 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     const nearest=profile.stops.reduce((best,stop)=>!best || Math.abs(stop.distanceFeet-point.distance)<Math.abs(best.distanceFeet-point.distance)?stop:best,null);
     this.position=point;this.indexStop=nearest;
     this.slider.value=Math.round(fraction*1000);
-    const text=`${(point.distance/5280).toFixed(2)} mi${nearest?` · nearest route stop: ${nearest.name}`:''} · Upper zoning: ${sample.left} · Lower zoning: ${sample.right}`;
+    this.distanceContext=`${nearest?` · nearest route stop: ${nearest.name}`:''} · Upper zoning: ${sample.left} · Lower zoning: ${sample.right}`;
     // Give touch drags the last 1% of the track. Never prompt on a handoff.
     const suggest=!!this.opposite && this.scrubbing && follow && fraction>=.99;
     this.reverseButton.classList.toggle('suggest-reverse',suggest);
-    this.slider.setAttribute('aria-valuetext',suggest?text+' · Use Reverse to explore the other direction.':text);
-    document.getElementById('frontage-readout').textContent=text;
+    this.updateDistanceText();
     document.getElementById('frontage-cursor').style.left=`${fraction*100}%`;
     document.getElementById('frontage-nearest').textContent=nearest?.name || '';
     this.map.setProfileProgress(profile,point.distance);

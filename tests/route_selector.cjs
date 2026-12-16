@@ -83,7 +83,7 @@ let socket;
   for(const [latitude,longitude,id] of [[47.615696,-122.309723,'1_107'],[47.615521,-122.310516,'1_123']]){
     await evaluate(`navigator.geolocation.getCurrentPosition=ok=>ok({coords:{latitude:${latitude},longitude:${longitude},accuracy:10}});
       document.querySelector('.route-sources button').click()`);
-    const result=`[...document.querySelectorAll('.mobile-route-picker>div:last-child button')].find(b=>b.textContent.startsWith('G Line')&&b.textContent.endsWith('0 m'))`;
+    const result=`[...document.querySelectorAll('.mobile-route-picker>div:last-child button')].find(b=>b.textContent.startsWith('G Line')&&b.textContent.endsWith('0 ft'))`;
     for(let i=0;i<100&&!await evaluate(`!!(${result})`);i++)await sleep(50);
     await evaluate(`(${result}).click()`);
     for(let i=0;i<300&&await evaluate("document.getElementById('route').disabled");i++)await sleep(100);
@@ -113,9 +113,11 @@ let socket;
     assert.equal(await evaluate("document.getElementById('map').getAttribute('viewBox')"),camera);
   }
   assert.equal(await evaluate("!!document.querySelector('#nearby-map')"),false);
+  await evaluate("document.getElementById('frontage-length').click()");
   await send('Page.navigate',{url:(process.env.APP_URL||'http://127.0.0.1:8000')+'/?offline=1&nearbyMap=1'});
   await sleep(300);
   for(let i=0;i<300&&!await evaluate("!!document.querySelector('#nearby-map')&&!!document.querySelector('.stop-marker')");i++)await sleep(100);
+  assert.match(await evaluate("document.getElementById('frontage-length').textContent"),/ km$/,'metric preference survives navigation');
   await send('Emulation.setTouchEmulationEnabled',{enabled:true});
   const before=await evaluate(`(()=>{
     navigator.geolocation.getCurrentPosition=ok=>setTimeout(()=>ok({coords:{latitude:47.661,longitude:-122.317,accuracy:15}}),100);
@@ -140,6 +142,14 @@ let socket;
   assert.equal(await evaluate("document.querySelector('#route').value"),before.route);
   await evaluate("document.querySelector('#nearby-map + button').click()");
   assert.ok(await evaluate("document.querySelector('.mobile-route-picker').open"));
+  const distanceLabels=()=>evaluate(`[document.querySelector('.mobile-route-picker>div:last-child button').textContent,document.getElementById('origin-status').textContent]`);
+  const [metric,accuracy]=await distanceLabels();
+  assert.match(metric,/ m$/);
+  assert.match(accuracy,/±15 m/);
+  await evaluate("document.getElementById('frontage-length').click()");
+  const [imperial,feet]=await distanceLabels();
+  assert.match(imperial,/ ft$/);
+  assert.match(feet,/±49 ft/);
   assert.deepEqual(exceptions,[]);
   console.log('Route selector: nearby sources, preserved route/viewport, cancellation and responsive picker layout passed');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});

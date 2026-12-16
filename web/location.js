@@ -30,6 +30,9 @@ if(typeof window!=='undefined')window.OriginPicker=class{
     this.map=map;this.version=0;
     this.status=document.getElementById('origin-status');this.results=document.getElementById('origin-results');
     this.locate=document.getElementById('use-location');this.clear=document.getElementById('clear-origin');
+    document.addEventListener('units-change',()=>{
+      if(this.map.origin&&this.status.textContent.startsWith('Your location'))this.describe(this.map.origin,'Your location');
+    });
     this.locate.addEventListener('click',()=>this.locateUser());
     document.getElementById('use-map-center').addEventListener('click',()=>{
       if(!map.data){this.status.textContent='Wait for the route map to load.';return;}
@@ -65,10 +68,13 @@ if(typeof window!=='undefined')window.OriginPicker=class{
       this.status.textContent='Origin cleared. Use your location or pan the map and use its center.';
     });
   }
+  describe(origin,label){
+    this.status.textContent=label+(origin.accuracy?' · accuracy ±'+routeUnits.shortMeters(origin.accuracy):'');
+  }
   async set(origin,label){
     this.version++;this.locate.disabled=false;this.clear.hidden=false;
     this.map.setOrigin(origin,false);
-    this.status.textContent=label+(origin.accuracy?` · accuracy ±${Math.round(origin.accuracy)} m`:'');
+    this.describe(origin,label);
     document.getElementById('origin-dialog').close();
     document.dispatchEvent(new CustomEvent('route-origin-selected',{detail:{label}}));
   }
@@ -173,7 +179,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       const query=this.search.value,origin=this.source==='all'?null:map.origin;
       for(const [key,button] of Object.entries(this.sourceButtons))button.setAttribute('aria-pressed',String(key===this.source));
       const routes=rankedRoutes(catalog,this.stops,origin,query).filter(r=>query||!origin||r.distance<=1000);
-      this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?'Nearest 10 within 1 km · straight-line distance':'No cached routes within 1 km. Choose another point or search all routes.'):'All routes · type to search';
+      this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?'Nearest 10 within '+routeUnits.radius()+' · straight-line distance':'No cached routes within '+routeUnits.radius()+'. Choose another point or search all routes.'):'All routes · type to search';
       this.recent.replaceChildren();
       const recent=this.history.choices(native.value).map(id=>routes.find(r=>r.route_id===id)||catalog.find(r=>r.route_id===id)).filter(Boolean);
       this.recent.hidden=!recent.length;
@@ -184,12 +190,13 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       this.list.replaceChildren();
       for(const route of (query?routes:routes.slice(0,10))){
         const button=document.createElement('button');button.type='button';
-        button.textContent=[route.name||route.route_id,route.description||route.long_name,Number.isFinite(route.distance)?`${Math.round(route.distance)} m`:null].filter(Boolean).join(' · ');
+        button.textContent=[route.name||route.route_id,route.description||route.long_name,Number.isFinite(route.distance)?routeUnits.shortMeters(route.distance):null].filter(Boolean).join(' · ');
         button.setAttribute('aria-pressed',String(native.value===route.route_id));
         button.addEventListener('click',()=>this.choose(route));this.list.append(button);
       }
     };
     this.search.addEventListener('input',this.render);this.root.addEventListener('toggle',()=>{if(!this.root.open)this.search.blur();this.render();});
+    document.addEventListener('units-change',this.render);
     document.addEventListener('route-origin-change',this.render);document.addEventListener('route-loaded',event=>{this.history.viewed(event.detail?.routeId);this.render();});
     this.render();
     fetch('/api/boarding-stops').then(r=>{if(!r.ok)throw Error();return r.json();}).then(stops=>{

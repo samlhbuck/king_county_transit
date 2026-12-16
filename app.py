@@ -82,6 +82,7 @@ def main():
         def do_GET(self):
             path = urlsplit(self.path).path
             assets = {"/": ("index.html", "text/html"),
+                      "/units.js": ("units.js", "text/javascript"),
                       "/app.js": ("app.js", "text/javascript"),
                       "/cache.js": ("cache.js", "text/javascript"),
                       "/route_visibility.js": ("route_visibility.js", "text/javascript"),

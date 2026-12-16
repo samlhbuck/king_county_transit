@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const units=require('../web/units.js');
+assert.equal(units.route(5280),'1.0 mi');
+assert.equal(units.shortMeters(30.48),'100 ft');
+assert.equal(units.shortFeet(-10),'-10 ft');
+assert.equal(units.radius(),'0.62 mi');
+units.metric=true;
+assert.equal(units.route(5280,2),'1.61 km');
+assert.equal(units.shortMeters(30.48),'30 m');
+assert.equal(units.shortFeet(-10),'-3 m');
+assert.equal(units.radius(),'1 km');
+assert.equal(units.methodology('60 ft, 500 feet, ⅓-mile corridor'),'18 m, 152 m, 537 m corridor');

@@ -50,14 +50,14 @@ if(typeof window!=='undefined')window.ElevationLens=class{
     const data=this.profile.elevation;
     const datums=[...new Set(data.models.map(m=>m.VerticalDatum||'Vertical datum unavailable'))];
     const datum=datums.every(d=>/NAVD.?88|Datum of 1988/i.test(d))?'NAVD88':datums.join(' / ');
-    this.chart.setAttribute('aria-label',`Terrain elevation, ${low} to ${high} feet ${datum} over ${(this.profile.lengthFeet/5280).toFixed(1)} miles. Vertical and horizontal axes use different scales. Gaps mean missing data.`);
-    document.getElementById('elevation-source').textContent=`USGS 3DEP ground terrain · ${datum} · ${data.sampleStepFeet.toFixed(0)} ft sampling · retrieved ${data.retrievedAt.slice(0,10)}. Ground may differ from bridge or tunnel height. Axes scale independently; missing data are gaps.`;
+    this.chart.setAttribute('aria-label',`Terrain elevation, ${routeUnits.metric?Math.round(low*.3048):low} to ${routeUnits.metric?Math.round(high*.3048):high} ${routeUnits.metric?'meters':'feet'} ${datum} over ${routeUnits.route(this.profile.lengthFeet)}. Vertical and horizontal axes use different scales. Gaps mean missing data.`);
+    document.getElementById('elevation-source').textContent=`USGS 3DEP ground terrain · ${datum} · ${routeUnits.shortFeet(data.sampleStepFeet)} sampling · retrieved ${data.retrievedAt.slice(0,10)}. Ground may differ from bridge or tunnel height. Axes scale independently; missing data are gaps.`;
   }
   update(distance){
     const samples=this.profile?.elevation?.samples;
     const meters=elevationAt(samples,distance);
     const output=document.getElementById('elevation-current');
-    output.textContent=samples?(meters==null?'Elevation unavailable':Math.round(meters/0.3048)+' ft terrain'):'';
+    output.textContent=samples?(meters==null?'Elevation unavailable':routeUnits.shortMeters(meters)+' terrain'):'';
     output.hidden=this.mode!=='elevation'||!samples;
     const marker=document.getElementById('elevation-marker');
     marker.setAttribute('visibility',meters==null||this.mode!=='elevation'?'hidden':'visible');

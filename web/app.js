@@ -507,6 +507,15 @@ if (typeof document !== 'undefined') {
     });
     return pair;
   }
+  document.addEventListener('units-change',()=>{
+    if(!data)return;
+    document.querySelector('.route-name small').textContent=routeSummary();
+    for(const button of document.querySelectorAll('.connection-route'))button.updateAccess?.();
+    routeMap.contextRoutes?.schedule();
+  });
+  function routeSummary(){
+    return data.stops.length+' physical stops · '+routeUnits.methodology('⅓-mile corridor');
+  }
   function render() {
     if (!data) return;
     updateGuide();
@@ -586,10 +595,13 @@ if (typeof document !== 'undefined') {
         button.disabled=!connection.available;
         button.dataset.routeId=connection.routeId;
         button.setAttribute('aria-label',`Explore ${connection.label} · ${service}`);
-        const access=connection.sameStop?'Same boarding stop':connection.distanceFeet+' ft straight-line, walking access unverified';
-        const detail=`${connection.source.name} · ${access}`;
-        button.setAttribute('aria-description',detail);
-        const describe=()=>{$('transfer-note').textContent=detail;};
+        const describe=()=>{$('transfer-note').textContent=button.getAttribute('aria-description');};
+        button.updateAccess=()=>{
+          const access=connection.sameStop?'Same boarding stop':routeUnits.shortFeet(connection.distanceFeet)+' straight-line, walking access unverified';
+          button.setAttribute('aria-description',connection.source.name+' · '+access);
+          if(button.matches(':hover,:focus'))describe();
+        };
+        button.updateAccess();
         const clear=()=>{$('transfer-note').textContent='';};
         button.addEventListener('focus',describe);
         button.addEventListener('blur',clear);
@@ -726,7 +738,7 @@ if (typeof document !== 'undefined') {
       const routeInfo = catalog.find(r => r.route_id === data.routeId);
       const name = routeInfo?.name || routeInfo?.description || data.routeName;
       document.title = `Route Explorer · ${name}`;
-      document.querySelector('.route-name').replaceChildren(document.createTextNode(name), el('small', `${data.stops.length} physical stops · ⅓-mile corridor`));
+      document.querySelector('.route-name').replaceChildren(document.createTextNode(name), el('small', routeSummary()));
       $('map').setAttribute('aria-label', `Interactive ${name} route map: select a stop`);
       $('direction').replaceChildren(new Option('Both / all directions', ''), ...(data.directions || []).map(d => new Option(d.name, d.id)));
       $('direction-note').textContent = data.directionNote;

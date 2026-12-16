@@ -88,7 +88,7 @@ let socket;
   }
   assert.match(await evaluate(`document.getElementById('origin-status').textContent`),/Map-center origin/);
   await evaluate(`navigator.geolocation.getCurrentPosition=success=>success({coords:{latitude:47.60,longitude:-122.32,accuracy:35}});document.getElementById('use-location').click()`);
-  assert.match(await evaluate(`document.getElementById('origin-status').textContent`),/accuracy ±35 m/);
+  assert.match(await evaluate(`document.getElementById('origin-status').textContent`),/accuracy ±115 ft/);
   assert.ok(await evaluate(`document.querySelectorAll('#map circle[fill="#167bd5"]').length>0`));
   await evaluate(`navigator.geolocation.getCurrentPosition=(success,fail)=>fail({code:1});document.getElementById('use-location').click()`);
   assert.match(await evaluate(`document.getElementById('origin-status').textContent`),/permission was denied/);

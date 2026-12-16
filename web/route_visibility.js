@@ -320,8 +320,8 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     this.paint();
     this.debugLayer.replaceChildren();this.debugLayer.style.display='none';
     const sample=results.values().next().value;
-    const rule=sample?.close?`stop within ${scaleEligibilityDefaults.nearbyMeters} m`:`in-view stops at least ${Math.round(sample?.spreadMeters||0)} m apart`;
-    this.status.textContent=sample?`${this.visibleIds.size} contextual routes · ${sample.metersPerPixel.toFixed(2)} ground m/px · ${rule}. Cached stops only.`:'No cached contextual route geometry.';
+    const rule=sample?.close?`stop within ${routeUnits.shortMeters(scaleEligibilityDefaults.nearbyMeters)}`:`in-view stops at least ${routeUnits.shortMeters(sample?.spreadMeters||0)} apart`;
+    this.status.textContent=sample?`${this.visibleIds.size} contextual routes · ${(sample.metersPerPixel/(routeUnits.metric?1:.3048)).toFixed(2)} ground ${routeUnits.metric?'m':'ft'}/px · ${rule}. Cached stops only.`:'No cached contextual route geometry.';
     this.metrics.hidden=!this.debug;
     if(this.debug)this.metrics.textContent=['Route · visible stops · eligibility',...this.routes.map(route=>{
       const result=results.get(route.id);
