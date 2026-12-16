@@ -167,7 +167,11 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     },true);
     map.node.addEventListener('dblclick',event=>{if(this.card){event.preventDefault();event.stopImmediatePropagation();}},true);
     map.node.addEventListener('pointermove',()=>{if(map.didPan)this.dismiss();});
-    document.addEventListener('route-loaded',()=>this.dismiss());
+    document.addEventListener('route-loaded',({detail})=>{
+      this.dismiss();
+      // Loading a route can populate its on-disk cache after our first snapshot.
+      if(detail?.routeId&&!this.routes.some(route=>route.id===detail.routeId))this.refreshRoutes();
+    });
     document.addEventListener('route-stop-selected',()=>this.dismiss());
     document.addEventListener('project-card-open',()=>this.dismiss());
     document.getElementById('frontage-position').addEventListener('input',()=>this.dismiss());
@@ -191,9 +195,23 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     this.metrics=document.createElement('pre');this.metrics.hidden=!this.debug;this.metrics.id='context-grid-metrics';controls.append(this.metrics);
     this.status=document.createElement('p');this.status.setAttribute('role','status');controls.append(this.status);document.getElementById('filter-dialog').append(controls);
     this.observer=new ResizeObserver(()=>this.schedule());this.observer.observe(map.node);
-    fetch('/api/context-routes').then(r=>{if(!r.ok)throw Error('Geometry unavailable');return r.json();}).then(data=>{this.routes=data.routes.map(route=>({...route,bounds:route.paths.map(path=>{
-      const bounds=[Infinity,Infinity,-Infinity,-Infinity];for(const [x,y]of path){bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y);}return bounds;
-    })}));this.attach();}).catch(()=>this.status.textContent='Contextual route geometry unavailable; selected route is unaffected.');
+    this.refreshRoutes();
+  }
+  async refreshRoutes(){
+    this.inventoryRequest?.abort();
+    const request=this.inventoryRequest=new AbortController();
+    try{
+      const response=await fetch('/api/context-routes',{signal:request.signal});
+      if(!response.ok)throw Error('Geometry unavailable');
+      const data=await response.json();
+      if(request.signal.aborted)return;
+      this.routes=data.routes.map(route=>({...route,bounds:route.paths.map(path=>{
+        const bounds=[Infinity,Infinity,-Infinity,-Infinity];for(const [x,y]of path){bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y);}return bounds;
+      })}));
+      this.attach();
+    }catch{
+      if(!request.signal.aborted)this.status.textContent='Contextual route geometry unavailable; selected route is unaffected.';
+    }
   }
   setTransferProfile(data,profile){
     this.transferRouteId=data?.routeId;this.transferPoints=verifiedTransferPoints(data,profile);this.setTransferProgress(null);

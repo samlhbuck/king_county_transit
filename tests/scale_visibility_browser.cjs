@@ -22,11 +22,32 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width">
       Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));parent.append(el);return el;},
     path(g){return g.coordinates.map(([x,y],i)=>(i?'L':'M')+x+' '+(-y)).join(' ');}
   };
+  const originalFetch=window.fetch;
+  let requests=0;
+  window.fetch=async (...args)=>{
+    const response=await originalFetch(...args);
+    if(++requests!==1)return response;
+    const data=await response.json();
+    return Response.json({routes:data.routes.filter(r=>r.id!=='67')});
+  };
   const c=new ContextRoutes(map);
   for(let i=0;i<30&&!c.nodes?.size;i++)await new Promise(r=>setTimeout(r,50));
   const check=(ok,msg)=>{if(!ok)throw Error(msg);};
   const visible=id=>c.visibleIds.has(id)&&c.nodes.get(id).getAttribute('tabindex')==='0';
   c.update();
+  check(!c.nodes.has('67'),'67 starts uncached');
+  function load(routeId){
+    map.data.routeId=routeId;
+    c.attach();
+    document.dispatchEvent(new CustomEvent('route-loaded',{detail:{routeId}}));
+  }
+  load('67');
+  for(let i=0;i<30&&!c.nodes.has('67');i++)await new Promise(r=>setTimeout(r,50));
+  c.update();
+  check(c.nodes.has('67')&&!visible('67'),'newly cached active route stays hidden');
+  load('44');
+  c.update();
+  check(requests===2&&c.metrics.textContent.includes('67 ·'),'return uses refreshed diagnostics');
   check(c.useScale&&visible('67')&&!visible('no-stop')&&!visible('44'),'close zoom and active-route exclusion');
   map.profilePin={x:-345,y:0}; c.update();
   check(!visible('67'),'moving the scrubber focus changes eligibility without changing the scale');
