@@ -651,6 +651,7 @@ if (typeof document !== 'undefined') {
         if (!response.ok) throw new Error(payload.error || 'Unable to load route.');
         return payload;
       });
+      const opening = !data && !transition && !refresh;
       const changed = !data || data.routeId !== result.routeId;
       const displayNames=stopDisplayNames(result.stops);
       for (const stop of result.stops) { stop.fullName=stop.name; stop.name=displayNames[stop.id]; }
@@ -689,9 +690,17 @@ if (typeof document !== 'undefined') {
         navigation.push(transition.previous);
       } else if (!refresh) navigation.length=0;
       makeMap(transition?.restore?{fraction:transition.restore.fraction,directionId:transition.restore.controls.direction}:handoff);
+      // Only select a boarding occurrence at the slider's actual starting step.
+      // A handoff or Back already has its own position and selection.
+      const first=opening && frontageLens.profile?.stops[0];
+      if(first && Math.round(1000*first.distanceFeet/frontageLens.profile.lengthFeet)===0){
+        const stop=data.stops.find(s=>s.oba_stop_ids.includes(first.id));
+        if(stop){selected=stop.id;selectedBoardingId=first.id;}
+      }
       if(transition?.restore)selectedBoardingId=transition.restore.boardingId;
       if(transition?.restore?.profileId){frontageLens.path.value=transition.restore.profileId;frontageLens.showPath({fraction:transition.restore.fraction});}
       render();
+      if(opening && selectedBoardingId)routeMap.showStart(first.name);
       if (transition?.restore) { routeMap.view=[...transition.restore.view]; routeMap.setView(); }
       else if(handoff&&frontageLens.handoffPoint){
         const point=frontageLens.handoffPoint,[x,y]=routeMap.xy([point.x,point.y]);

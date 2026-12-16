@@ -430,3 +430,24 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   #desktop-details #departure-lens{padding:12px 0 0;margin-top:12px;border-top:1px solid #d8e0d3}
   #desktop-details #transfer-lens h3{font-size:13px;margin:14px 0 6px}
 }
+
+/* The route position and the slider share a ruby center and gold outline. */
+#dashboard{--position-gold:#e7a519;--position-ruby:#b53663}
+.selected-stop-ring{stroke:var(--position-gold);stroke-width:3}
+.stop-marker[aria-pressed=true] .stop-symbol{fill:var(--position-ruby);rx:7px}
+.route-start text{font-size:14px;font-weight:700;fill:#153b32;stroke:#fff;stroke-width:5px;paint-order:stroke;stroke-linejoin:round}
+#frontage-position::-webkit-slider-thumb{box-shadow:0 0 0 2px white,0 0 0 5px var(--position-gold);border-radius:50%}
+#frontage-position::-moz-range-thumb{box-shadow:0 0 0 2px white,0 0 0 5px var(--position-gold);border-radius:50%}
+.show-start #frontage-nearest{font-weight:700;color:#153b32}
+.start-pulse{fill:none;stroke:var(--position-gold);stroke-width:2;opacity:0}
+@media(prefers-reduced-motion:no-preference){
+  .show-start .frontage-scrub-target::after{
+    content:'';position:absolute;left:8px;top:50%;margin:-12px;width:24px;height:24px;
+    border:2px solid var(--position-gold);border-radius:50%;pointer-events:none;z-index:3;opacity:0
+  }
+  .start-pulse,.show-start .frontage-scrub-target::after{animation:route-start-pulse 1.25s ease-out .25s 2}
+}
+@keyframes route-start-pulse{
+  from{opacity:1;transform:scale(1)}
+  to{opacity:0;transform:scale(2.15)}
+}

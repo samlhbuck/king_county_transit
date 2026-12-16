@@ -626,10 +626,35 @@ if (typeof window !== 'undefined') window.RouteMap = class {
       this.drawStop(stop,unit,stop.id===selected?.id,hitRadius);
     }
   }
+  showStart(name){
+    const marker=this.stopLayer.querySelector('[aria-pressed=true]');
+    if(!marker)return;
+    // The marker layer is rebuilt on redraw. Keep both pulses on one timeline.
+    const cue=this.startCue=this.el('g',{class:'route-start',transform:marker.getAttribute('transform'),
+      'aria-hidden':'true','pointer-events':'none'});
+    this.el('circle',{class:'start-pulse',r:12},cue);
+    this.el('text',{y:-25,'text-anchor':'middle'},cue).textContent=name;
+    const dashboard=document.getElementById('dashboard');
+    dashboard.classList.add('show-start');
+    const listeners=new AbortController();
+    const dismiss=()=>{
+      listeners.abort();
+      dashboard.classList.remove('show-start');
+      cue.remove();
+      this.startCue=null;
+    };
+    for(const event of ['pointerdown','wheel','input','change','click','route-stop-selected']){
+      document.addEventListener(event,dismiss,{capture:true,passive:true,signal:listeners.signal});
+    }
+  }
   drawStop(stop,unit,selected,hitRadius){
     const id=stop.physicalId||stop.id;
     const [x,y]=stop.point;
     const node=this.el('g',{class:'stop-marker',transform:`translate(${x},${y}) scale(${unit})`,'aria-pressed':String(selected),'data-stop-id':id,'data-boarding-id':stop.physicalId?stop.id:'',opacity:!this.selected||selected?1:.75},this.stopLayer);
+    if(selected){
+      this.startCue?.setAttribute('transform',node.getAttribute('transform'));
+      this.el('circle',{class:'selected-stop-ring',r:11,fill:'none','pointer-events':'none'},node);
+    }
     this.el('circle',{class:'stop-hit-target',r:hitRadius,fill:'transparent','pointer-events':'all'},node);
     if(this.options?.topStops?.includes(id))this.el('circle',{class:'top-stop',r:10,fill:'none',stroke:'#b87800','stroke-width':3},node);
     this.el('rect',{class:'stop-symbol',x:selected?-7:-5,y:selected?-7:-5,width:selected?14:10,height:selected?14:10,rx:3,fill:'#173f57',stroke:'white','stroke-width':2},node);

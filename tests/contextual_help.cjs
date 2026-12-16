@@ -38,13 +38,29 @@ let socket;
 
   for(const [width,height,mobile] of [[1440,1000,false],[390,844,true]]){
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:mobile?'reduce':'no-preference'}]});
     await send('Page.navigate',{url:(process.env.APP_URL||'http://127.0.0.1:8000')+'/?offline=1'});
     let ready=false;
     for(let i=0;i<300;i++){ready=await evaluate(`!!document.querySelector('#dashboard:not([hidden]) .stop-marker')`);if(ready)break;await sleep(100);}
     assert.ok(ready,'app loaded');
+    const opening=await evaluate(`(()=>{
+      const marker=document.querySelector('.stop-marker[aria-pressed=true]');
+      const tick=document.querySelector('.frontage-stop[aria-pressed=true]');
+      const pulses=document.getAnimations().filter(a=>a.animationName==='route-start-pulse');
+      return [
+        document.querySelector('.route-start text')?.textContent,
+        document.getElementById('frontage-nearest').textContent,
+        document.getElementById('frontage-position').value,
+        marker?.dataset.boardingId===tick?.dataset.boardingId,
+        !!marker?.querySelector('.selected-stop-ring'),
+        pulses.map(a=>a.effect.getTiming().iterations)
+      ];
+    })()`);
+    assert.deepEqual(opening,['Occidental Mall','Occidental Mall','0',true,true,mobile?[]:[2,2]]);
     await evaluate(`document.querySelectorAll('.frontage-stop')[3].click()`);
     const selected=await evaluate(`document.getElementById('stop').value`);
     assert.ok(selected);
+    assert.ok(await evaluate(`!document.querySelector('.route-start')&&document.querySelector('.selected-stop-ring').parentElement.dataset.stopId===document.getElementById('stop').value`));
     const camera=await evaluate(`document.getElementById('map').getAttribute('viewBox')`);
     const position=await evaluate(`document.getElementById('frontage-position').value`);
     assert.equal(await evaluate(`document.getElementById('mobile-detail-panel').hidden`),true,'single stop tap is selection only');

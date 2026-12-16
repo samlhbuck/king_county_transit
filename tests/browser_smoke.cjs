@@ -49,7 +49,6 @@ let socket;
   assert.equal(await evaluate(`document.getElementById('origin-dialog').open`),true);
   await evaluate(`document.getElementById('close-origin').click()`);
   assert.equal(await evaluate(`document.getElementById('origin-dialog').open`),false);
-  await evaluate(`document.getElementById('next-stop').click()`);
   const firstStop=await evaluate(`document.getElementById('stop').value`);
   assert.ok(firstStop);
   assert.equal(await evaluate(`document.getElementById('previous-stop').disabled`),true);
