@@ -24,6 +24,8 @@ if(typeof window!=='undefined')window.MobileRides=class{
     },true);
     this.dialog=document.getElementById('origin-dialog');
     document.getElementById('open-origin').addEventListener('click',()=>{
+      const shortcut=document.getElementById('nearby-map');
+      if(shortcut){this.setMode('map');shortcut.click();return;}
       document.querySelector('.mobile-route-picker')?.setAttribute('open','');
     });
     document.getElementById('close-origin').addEventListener('click',()=>this.dialog.close());

@@ -78,15 +78,19 @@ if(typeof window!=='undefined')window.OriginPicker=class{
     document.getElementById('origin-dialog').close();
     document.dispatchEvent(new CustomEvent('route-origin-selected',{detail:{label}}));
   }
+  locationError(message){
+    this.status.textContent=message+' Pan the map and choose Use map center, or retry.';
+    document.dispatchEvent(new CustomEvent('route-location-error',{detail:{message}}));
+  }
   locateUser(){
-    if(!this.map.data){this.status.textContent='Wait for the route map to load.';return;}
-    if(!window.isSecureContext || !navigator.geolocation){this.status.textContent='Location requires a supported browser on HTTPS or localhost. Pan the map and choose Use map center.';return;}
+    if(!this.map.data){this.locationError('Wait for the route map to load.');return;}
+    if(!window.isSecureContext || !navigator.geolocation){this.locationError('Location requires a supported browser on HTTPS or localhost.');return;}
     const version=++this.version;this.locate.disabled=true;
     this.status.textContent='Waiting for location permission…';
     const fail=error=>{
       if(version!==this.version)return;
       this.locate.disabled=false;
-      this.status.textContent=({1:'Location permission was denied.',2:'Your location is unavailable.',3:'The location request timed out.'}[error.code] || 'Unable to get your location.')+' Pan the map and choose Use map center, or retry.';
+      this.locationError({1:'Location permission was denied.',2:'Your location is unavailable.',3:'The location request timed out.'}[error.code] || 'Unable to get your location.');
     };
     try{navigator.geolocation.getCurrentPosition(position=>{
       if(version!==this.version)return;
@@ -160,9 +164,9 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     if(new URLSearchParams(location.search).get('nearbyMap')==='1')this.preview=new NearbyMap(this);
     document.addEventListener('route-origin-selected',e=>{
       this.source=e.detail.label==='Your location'?'me':'point';
-      this.root.open=true;this.search.value='';this.render();
+      this.search.value='';this.render();
       if(this.source==='me'&&this.preview)this.preview.show();
-      else this.summary.focus({preventScroll:true});
+      else{this.root.open=true;this.summary.focus({preventScroll:true});}
     });
     this.root.append(this.summary,sources,this.originMessage,this.search,this.recent,this.note,this.list);native.parentElement.after(this.root);
     this.choose=route=>{
@@ -204,7 +208,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       this.render();
       this.preview?.ready();
     }).catch(()=>{
-      if(this.preview){this.preview.failed=true;if(this.preview.active)this.root.open=true;this.preview.hide();}
+      this.preview?.ready(false);
       this.note.textContent='Nearby distances unavailable. Search any route.';
     });
   }
@@ -222,7 +226,10 @@ class NearbyMap {
     this.button.title='Hold to preview nearby routes and boarding stops';
     this.list=document.createElement('button');
     this.list.hidden=true;
-    controls.prepend(this.button,this.list);
+    this.message=document.createElement('span');
+    this.message.id='nearby-status';
+    this.message.setAttribute('role','status');
+    controls.prepend(this.button,this.list,this.message);
     this.list.onclick=()=>{
       picker.root.open=true;
       picker.summary.focus({preventScroll:true});
@@ -235,8 +242,11 @@ class NearbyMap {
     const press=()=>{
       picker.root.open=false;
       this.held=true;
-      if(this.active)this.show();
-      else{this.pending=true;picker.sourceButtons.me.click();}
+      if(this.active){this.show();return;}
+      if(this.pending)return;
+      this.pending=true;
+      this.message.textContent='Finding your location…';
+      document.getElementById('use-location').click();
     };
     this.button.onpointerdown=e=>{
       if(!e.isPrimary||e.button!==0)return;
@@ -254,44 +264,46 @@ class NearbyMap {
     };
     this.button.onclick=e=>{if(!e.detail&&!this.held){press();release();}};
     this.button.oncontextmenu=e=>e.preventDefault();
-    const status=document.getElementById('origin-status');
-    new MutationObserver(()=>{
-      if(this.pending&&!this.active&&status.textContent&&!picker.root.open){
-        if(document.getElementById('use-location').disabled)this.button.textContent='Locating…';
-        else{
-          this.pending=false;
-          this.button.textContent='⌖ Routes near me';
-          picker.root.open=true;
-        }
-      }
-    }).observe(status,{childList:true});
+    document.addEventListener('route-location-error',event=>{
+      if(!this.pending)return;
+      this.pending=false;
+      this.message.textContent=event.detail.message+' Tap Routes near me to retry.';
+    });
     document.addEventListener('route-origin-change',()=>this.hide());
-    document.addEventListener('route-location-cancel',()=>this.hide());
-    document.addEventListener('route-loaded',()=>this.hide());
-    this.map.drawNearby=unit=>{if(this.active&&this.loaded&&this.held&&!picker.root.open)this.draw(unit);};
+    document.addEventListener('route-location-cancel',()=>{
+      this.pending=false;
+      this.hide();
+    });
+    document.addEventListener('route-loaded',()=>{
+      if(this.pending)document.dispatchEvent(new Event('route-location-cancel'));
+      this.hide();
+    });
+    this.map.drawNearby=unit=>{if(this.active&&this.map.origin)this.draw(unit);};
     picker.root.addEventListener('toggle',()=>{if(this.active)this.map.drawPoints();});
   }
   hide(){
+    this.message.textContent='';
     if(!this.active)return;
     this.active=false;
     this.list.hidden=true;
     this.button.textContent='⌖ Routes near me';
     this.map.drawPoints();
   }
-  ready(){
-    this.loaded=true;
+  ready(loaded=true){
+    this.loaded=loaded;
     if(this.active)this.show();
   }
   show(){
     const {picker,map}=this;
     this.pending=false;
-    if(this.failed){this.button.textContent='⌖ Routes near me';picker.note.textContent='Nearby distances unavailable. Search any route.';return;}
     this.active=true;
-    if(!this.loaded){picker.root.open=false;return;}
-    this.list.hidden=false;
     this.routes=rankedRoutes(picker.catalog,picker.stops,map.origin).filter(r=>r.distance<=1000).slice(0,10);
     this.button.textContent='⌖ Hold for routes';
-    this.list.textContent=this.routes.length?'List':'None · Search';
+    this.list.hidden=!this.loaded;
+    this.list.textContent='List';
+    this.list.setAttribute('aria-label','List nearby routes');
+    this.message.textContent=this.loaded===false?'Nearby stops unavailable.':this.loaded===undefined?'Loading stops…':
+      this.routes.length?'':'No cached routes nearby.';
     picker.root.open=false;
     this.button.focus({preventScroll:true});
     map.interruptRide();
@@ -318,6 +330,10 @@ class NearbyMap {
     // Lay out labels in screen pixels, independent of the route's map scale.
     const root=map.el('g',{transform:'translate('+ox+' '+oy+') scale('+unit+')'},layer);
     const lines=map.el('g',{},root),dots=map.el('g',{},root),labels=map.el('g',{},root);
+    map.el('circle',{class:'nearby-location',r:9,fill:'#167bd5',stroke:'white','stroke-width':3},root);
+    map.el('text',{'text-anchor':'middle',y:-19,fill:'#083968',stroke:'white','stroke-width':4,
+      'paint-order':'stroke','font-size':14,'font-weight':700},root).textContent='You';
+    if(!this.held||this.picker.root.open)return;
     const occupied=[[0,0,24,24],[0,-25,40,20]];
     const matrix=map.node.getScreenCTM();
     const left=-matrix.e-ox/unit,top=-matrix.f-oy/unit;
@@ -331,9 +347,6 @@ class NearbyMap {
       occupied.push([x,y,12,12]);
       map.el('circle',{cx:x,cy:y,r:5,fill:'#fff',stroke:'#145594','stroke-width':2},dots);
     }
-    map.el('circle',{r:9,fill:'#167bd5',stroke:'white','stroke-width':3},root);
-    map.el('text',{'text-anchor':'middle',y:-19,fill:'#083968',stroke:'white','stroke-width':4,
-      'paint-order':'stroke','font-size':14,'font-weight':700},root).textContent='You';
     for(const route of this.routes){
       const {stop}=route,[x,y]=stops.get(stop.id);
       const name=route.name||route.route_id;
