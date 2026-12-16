@@ -140,13 +140,14 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     });
     this.search.addEventListener('keydown',event=>{
       if(event.key==='Enter'&&!event.isComposing){
-        event.preventDefault();this.list.querySelector('button')?.click();
+        event.preventDefault();this.list.querySelector(':scope > button')?.click();
       }
     });
     this.note=document.createElement('p');this.list=document.createElement('div');
     this.history=new RecentRoutes();
     this.recent=document.createElement('section');this.recent.className='recent-routes';
     this.source='all';
+    this.radius=1000;
     const sources=document.createElement('div');sources.className='route-sources';sources.setAttribute('role','group');sources.setAttribute('aria-label','Route list source');
     this.sourceButtons={};
     for(const [key,label] of [['me','Routes near me'],['point','Routes near a point'],['all','All routes']]){
@@ -173,7 +174,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       if(native.disabled)return;
       this.preview?.hide();
       this.search.blur();this.root.open=false;this.search.value='';
-      if(route.stop && route.distance<=1000)chooseNearby(route.route_id,route.stop);
+      if(route.stop && route.distance<=this.radius)chooseNearby(route.route_id,route.stop);
       else{native.value=route.route_id;native.dispatchEvent(new Event('change'));}
       this.render();
       if(window.matchMedia('(max-width:650px)').matches)window.scrollTo({top:0,left:0,behavior:'instant'});
@@ -182,8 +183,8 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       const current=catalog.find(r=>r.route_id===native.value);this.summary.textContent=current?.name||'Choose route';
       const query=this.search.value,origin=this.source==='all'?null:map.origin;
       for(const [key,button] of Object.entries(this.sourceButtons))button.setAttribute('aria-pressed',String(key===this.source));
-      const routes=rankedRoutes(catalog,this.stops,origin,query).filter(r=>query||!origin||r.distance<=1000);
-      this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?'Nearest 10 within '+routeUnits.radius()+' · straight-line distance':'No cached routes within '+routeUnits.radius()+'. Choose another point or search all routes.'):'All routes · type to search';
+      const routes=rankedRoutes(catalog,this.stops,origin,query).filter(r=>query||!origin||r.distance<=this.radius);
+      this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?'Nearest 10 within '+routeUnits.radius(this.radius)+' · straight-line distance':'No cached routes within '+routeUnits.radius(this.radius)+'. Choose another point or search all routes.'):'All routes · type to search';
       this.recent.replaceChildren();
       const recent=this.history.choices(native.value).map(id=>routes.find(r=>r.route_id===id)||catalog.find(r=>r.route_id===id)).filter(Boolean);
       this.recent.hidden=!recent.length;
@@ -198,6 +199,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
         button.setAttribute('aria-pressed',String(native.value===route.route_id));
         button.addEventListener('click',()=>this.choose(route));this.list.append(button);
       }
+      if(this.preview&&this.source==='me'&&origin&&!query)this.list.append(this.preview.radiusControl());
     };
     this.search.addEventListener('input',this.render);this.root.addEventListener('toggle',()=>{if(!this.root.open)this.search.blur();this.render();});
     document.addEventListener('units-change',this.render);
@@ -223,7 +225,15 @@ class NearbyMap {
     this.button=document.createElement('button');
     this.button.id='nearby-map';
     this.button.textContent='⌖ Routes near me';
-    this.button.title='Hold to preview nearby routes and boarding stops';
+    this.button.title='Hold and slide to a route, then release to review';
+    this.menu=document.createElement('div');
+    this.menu.id='nearby-choices';
+    this.menu.hidden=true;
+    this.menu.setAttribute('role','group');
+    this.menu.setAttribute('aria-label','Nearby routes by straight-line distance');
+    this.button.setAttribute('aria-controls',this.menu.id);
+    this.button.setAttribute('aria-expanded','false');
+    document.body.append(this.menu);
     this.list=document.createElement('button');
     this.list.hidden=true;
     this.message=document.createElement('span');
@@ -235,14 +245,18 @@ class NearbyMap {
       picker.summary.focus({preventScroll:true});
     };
     let pointerId=null;
-    const release=()=>{
+    const release=(choice=null)=>{
       if(!this.held)return;
       pointerId=null;
       this.held=false;
-      this.map.drawPoints();
+      this.closeChoices();
+      if(choice)this.confirm(choice);
     };
     const press=()=>{
       picker.root.open=false;
+      this.lastStep=0;
+      this.adjusting=false;
+      this.animateRadius=true;
       this.held=true;
       if(this.active){this.show();return;}
       if(this.pending)return;
@@ -257,15 +271,44 @@ class NearbyMap {
       press();
     };
     // Mouse capture can outlive button focus. Only keyboard holds end on blur.
-    for(const event of ['pointerup','pointercancel','lostpointercapture']){
+    this.button.onpointermove=e=>{
+      if(e.pointerId!==pointerId||this.menu.hidden)return;
+      const step=this.stepAt(e);
+      if(step&&step!==this.lastStep){
+        this.adjusting=true;
+        this.adjustRadius(step);
+      }
+      this.lastStep=step;
+      this.highlight(this.adjusting?null:this.choiceAt(e));
+    };
+    this.button.onpointerup=e=>{
+      if(e.pointerId!==pointerId)return;
+      const step=this.menu.hidden?0:this.stepAt(e);
+      if(step&&!this.lastStep)this.adjustRadius(step);
+      release(this.menu.hidden||step||this.adjusting?null:this.choiceAt(e));
+    };
+    for(const event of ['pointercancel','lostpointercapture']){
       this.button.addEventListener(event,e=>{if(e.pointerId===pointerId)release();});
     }
     this.button.addEventListener('blur',()=>{if(pointerId===null)release();});
     this.button.addEventListener('keyup',e=>{
-      if(pointerId===null&&(e.key===' '||e.key==='Enter'))release();
+      if(pointerId===null&&(e.key===' '||e.key==='Enter'))release(this.selected);
     });
-    window.addEventListener('blur',release);
+    window.addEventListener('blur',()=>release());
     this.button.onkeydown=e=>{
+      if(e.key==='Escape'){release();return;}
+      if(!this.menu.hidden&&['+','=','-'].includes(e.key)){
+        e.preventDefault();
+        this.adjustRadius(e.key==='-'?-1:1);
+        return;
+      }
+      if(!this.menu.hidden&&this.routes.length&&['ArrowDown','ArrowUp'].includes(e.key)){
+        e.preventDefault();
+        const i=this.routes.indexOf(this.selected);
+        const next=e.key==='ArrowDown'?i+1:(i<=0?this.routes.length-1:i-1);
+        this.highlight(this.routes[next%this.routes.length]);
+        return;
+      }
       if(e.key!==' '&&e.key!=='Enter')return;
       e.preventDefault();
       if(!e.repeat)press();
@@ -283,11 +326,130 @@ class NearbyMap {
       this.hide();
     });
     document.addEventListener('route-loaded',()=>{
+      this.restingView=null;
       if(this.pending)document.dispatchEvent(new Event('route-location-cancel'));
       this.hide();
     });
     this.map.drawNearby=unit=>{if(this.active&&this.map.origin)this.draw(unit);};
     picker.root.addEventListener('toggle',()=>{if(this.active)this.map.drawPoints();});
+  }
+  async loadGeometry(){
+    if(this.geometry||this.loadingGeometry)return;
+    this.loadingGeometry=true;
+    try{
+      const response=await fetch('/api/context-routes');
+      if(!response.ok)return;
+      this.geometry=(await response.json()).routes;
+      if(this.selected)this.map.drawPoints();
+    }catch{
+      // The boarding stop remains usable even if linework is unavailable.
+    }finally{this.loadingGeometry=false;}
+  }
+  radiusControl(){
+    const bar=document.createElement('div');
+    bar.className='nearby-radius';
+    const label=document.createElement('output');
+    label.textContent=routeUnits.radius(this.picker.radius);
+    label.setAttribute('aria-label','Search radius');
+    for(const step of [-1,1]){
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.step=step;
+      button.textContent=step<0?'−':'+';
+      button.setAttribute('aria-label',(step<0?'Decrease':'Increase')+' search radius');
+      button.disabled=this.picker.radius===(step<0?250:3000);
+      button.onclick=()=>this.adjustRadius(step);
+      bar.append(button);
+      if(step<0)bar.append(label);
+    }
+    return bar;
+  }
+  stepAt(event){
+    const button=document.elementFromPoint(event.clientX,event.clientY)?.closest('#nearby-choices [data-step]');
+    return Number(button?.dataset.step||0);
+  }
+  adjustRadius(step){
+    const picker=this.picker;
+    const next=Math.max(250,Math.min(3000,picker.radius+step*250));
+    if(next===picker.radius)return;
+    picker.radius=next;
+    picker.render();
+    if(this.held)this.show();
+    else{
+      this.routes=this.nearest();
+      this.message.textContent=this.routes.length?'':'No cached routes nearby.';
+      this.map.drawPoints();
+    }
+  }
+  nearest(){
+    return rankedRoutes(this.picker.catalog,this.picker.stops,this.map.origin)
+      .filter(r=>r.distance<=this.picker.radius).slice(0,10);
+  }
+  projectedRadius(){
+    return this.picker.radius*this.map.scale/Math.cos(this.map.origin.lat*Math.PI/180);
+  }
+  openChoices(){
+    if(!this.held||!this.active)return;
+    if(!this.adjusting)this.flashUntil=performance.now()+1200;
+    if(!this.loaded)return;
+    if(!this.map.contextRoutes?.routes.length)this.loadGeometry();
+    const options=document.createElement('div');
+    options.setAttribute('role','listbox');
+    options.setAttribute('aria-label','Nearby routes');
+    this.menu.replaceChildren(options);
+    const anchor=this.button.getBoundingClientRect();
+    const available=innerHeight-anchor.bottom-66;
+    const rows=Math.max(1,Math.floor(available/34));
+    const columns=Math.max(1,Math.ceil(this.routes.length/rows));
+    this.menu.style.setProperty('--columns',columns);
+    this.menu.style.setProperty('--height',Math.min(42,Math.floor(available/Math.max(1,Math.ceil(this.routes.length/columns))))+'px');
+    this.menu.style.left=anchor.left+'px';
+    this.menu.style.top=anchor.bottom+5+'px';
+    for(const [index,route] of this.routes.entries()){
+      const item=document.createElement('div');
+      item.dataset.index=index;
+      item.setAttribute('role','option');
+      item.setAttribute('aria-selected','false');
+      const name=document.createElement('strong'),distance=document.createElement('span');
+      name.textContent=route.name||route.route_id;
+      distance.textContent=routeUnits.shortMeters(route.distance);
+      item.append(name,distance);
+      options.append(item);
+    }
+    this.menu.append(this.radiusControl());
+    this.menu.hidden=false;
+    this.button.setAttribute('aria-expanded','true');
+  }
+  closeChoices(){
+    this.menu.hidden=true;
+    this.selected=null;
+    this.button.setAttribute('aria-expanded','false');
+    if(this.restingView){
+      this.map.view=this.restingView;
+      this.restingView=null;
+      this.map.setView();
+    }else this.map.drawPoints();
+  }
+  choiceAt(event){
+    const row=document.elementFromPoint(event.clientX,event.clientY)?.closest('#nearby-choices [data-index]');
+    return row?this.routes[Number(row.dataset.index)]:null;
+  }
+  highlight(route){
+    if(this.selected===route)return;
+    this.selected=route;
+    for(const item of this.menu.querySelectorAll('[data-index]'))item.setAttribute('aria-selected',String(this.routes[item.dataset.index]===route));
+    this.map.drawPoints();
+  }
+  confirm(route){
+    const dialog=document.getElementById('nearby-confirm');
+    const name=route.name||route.route_id;
+    dialog.querySelector('h2').textContent='Take '+(/^\d+$/.test(name)?'Route ':'')+name+'?';
+    dialog.querySelector('p').textContent='Board at '+route.stop.name+' · '+routeUnits.shortMeters(route.distance)+' straight-line';
+    dialog.returnValue='';
+    dialog.onclose=()=>{
+      if(dialog.returnValue==='choose')this.picker.choose(route);
+    };
+    dialog.showModal();
   }
   hide(){
     this.message.textContent='';
@@ -295,7 +457,7 @@ class NearbyMap {
     this.active=false;
     this.list.hidden=true;
     this.button.textContent='⌖ Routes near me';
-    this.map.drawPoints();
+    this.closeChoices();
   }
   ready(loaded=true){
     this.loaded=loaded;
@@ -305,7 +467,7 @@ class NearbyMap {
     const {picker,map}=this;
     this.pending=false;
     this.active=true;
-    this.routes=rankedRoutes(picker.catalog,picker.stops,map.origin).filter(r=>r.distance<=1000).slice(0,10);
+    this.routes=this.nearest();
     this.button.textContent='⌖ Hold for routes';
     this.list.hidden=!this.loaded;
     this.list.textContent='List';
@@ -315,6 +477,8 @@ class NearbyMap {
     picker.root.open=false;
     this.button.focus({preventScroll:true});
     map.interruptRide();
+    if(this.restingView)this.closeChoices();
+    this.openChoices();
     const points=[map.origin,...this.routes.map(({stop})=>originPoint(stop.lat,stop.lon))];
     // Expand the current visible extent, preserving the old map for orientation.
     const rect=map.node.getBoundingClientRect();
@@ -330,32 +494,67 @@ class NearbyMap {
       minY=Math.min(minY,y);maxY=Math.max(maxY,y);
     }
     map.view=fittedRouteView([minX,minY,maxX,maxY],rect.width,rect.height,[left,top,right,bottom],40);
+    // Fit the complete search circle next to the temporary list.
+    if(!this.menu.hidden){
+      const inset=this.menu.getBoundingClientRect().right-rect.left+6;
+      const [x,y]=map.xy([map.origin.x,map.origin.y]),r=this.projectedRadius();
+      const scale=map.view[2]/rect.width;
+      const fit=fittedRouteView([x-r,y-r,x+r,y+r],rect.width,rect.height,[inset,top,right,bottom],30);
+      this.restingView=map.view;
+      if(fit[2]>map.view[2])map.view=fit;
+      else{
+        const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+        map.view=[clamp(map.view[0],x+r-(right-30)*scale,x-r-(inset+30)*scale),
+          clamp(map.view[1],y+r-(bottom-30)*scale,y-r-(top+30)*scale),...map.view.slice(2)];
+      }
+    }
     map.setView();
   }
   draw(unit){
     const map=this.map,layer=map.originLayer;
     const [ox,oy]=map.xy([map.origin.x,map.origin.y]);
+    if(this.held||this.picker.root.open){
+      const area=map.el('circle',{class:'nearby-search-area',cx:ox,cy:oy,r:this.projectedRadius(),
+        fill:'#167bd5','fill-opacity':.12,stroke:'#167bd5','stroke-opacity':.55,
+        'vector-effect':'non-scaling-stroke'},layer);
+      if(this.held&&this.animateRadius&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        this.animateRadius=false;
+        map.el('animate',{attributeName:'r',from:0,to:this.projectedRadius(),dur:'0.25s',begin:'indefinite'},area).beginElement();
+      }
+    }
     // Lay out labels in screen pixels, independent of the route's map scale.
+    const geometry=this.map.contextRoutes?.routes.find(r=>r.id===this.selected?.route_id)
+      ||this.geometry?.find(r=>r.id===this.selected?.route_id);
+    if(geometry){
+      const d=map.path({type:'MultiLineString',coordinates:geometry.paths});
+      for(const [width,color] of [[8,'white'],[5,'#145594']]){
+        map.el('path',{class:'nearby-highlight',d,fill:'none',stroke:color,'stroke-width':width,
+          'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'},layer);
+      }
+    }
     const root=map.el('g',{transform:'translate('+ox+' '+oy+') scale('+unit+')'},layer);
     const lines=map.el('g',{},root),dots=map.el('g',{},root),labels=map.el('g',{},root);
     map.el('circle',{class:'nearby-location',r:9,fill:'#167bd5',stroke:'white','stroke-width':3},root);
-    map.el('text',{'text-anchor':'middle',y:-19,fill:'#083968',stroke:'white','stroke-width':4,
-      'paint-order':'stroke','font-size':14,'font-weight':700},root).textContent='You';
     if(!this.held||this.picker.root.open)return;
+    const remaining=this.flashUntil-performance.now();
+    if(remaining>0)map.el('text',{class:'nearby-you',style:'animation-duration:'+remaining+'ms','text-anchor':'middle',y:-19,fill:'#083968',stroke:'white','stroke-width':4,
+      'paint-order':'stroke','font-size':14,'font-weight':700},root).textContent='You';
     const occupied=[[0,0,24,24],[0,-25,40,20]];
     const matrix=map.node.getScreenCTM();
     const left=-matrix.e-ox/unit,top=-matrix.f-oy/unit;
+    const menuRight=this.menu.getBoundingClientRect().right;
     const stops=new Map();
-    for(const {stop} of this.routes){
+    const choices=this.selected?[this.selected]:this.routes;
+    for(const {stop} of choices){
       if(stops.has(stop.id))continue;
       const point=originPoint(stop.lat,stop.lon);
       const [sx,sy]=map.xy([point.x,point.y]);
       const x=(sx-ox)/unit,y=(sy-oy)/unit;
       stops.set(stop.id,[x,y]);
       occupied.push([x,y,12,12]);
-      map.el('circle',{cx:x,cy:y,r:5,fill:'#fff',stroke:'#145594','stroke-width':2},dots);
+      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:this.selected?10:5,fill:this.selected?'#ffd15b':'#fff',stroke:'#145594','stroke-width':2},dots);
     }
-    for(const route of this.routes){
+    for(const route of choices){
       const {stop}=route,[x,y]=stops.get(stop.id);
       const name=route.name||route.route_id;
       const label=name.length>15?name.slice(0,14)+'…':name;
@@ -363,7 +562,7 @@ class NearbyMap {
       // Prefer short leaders. Leave crowded choices in the list.
       for(const [dx,dy] of [[0,-34],[0,34],[-side,0],[side,0],[-side,-40],[side,-40],[-side,40],[side,40],[0,-78],[0,78]]){
         const px=x+dx,py=y+dy;
-        if(px-width/2<left||px+width/2>left+innerWidth||py-16<top||py+16>top+innerHeight)continue;
+        if(px-width/2<left+menuRight||px+width/2>left+innerWidth||py-16<top||py+16>top+innerHeight)continue;
         if(occupied.some(([a,b,w,h])=>Math.abs(px-a)<(width+w)/2+4&&Math.abs(py-b)<20+h/2))continue;
         occupied.push([px,py,width,32]);
         map.el('line',{x1:x,y1:y,x2:px,y2:py,stroke:'#145594','stroke-width':2},lines);

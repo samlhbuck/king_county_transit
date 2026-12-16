@@ -6,7 +6,9 @@ const routeUnits={
   route(feet,digits=1){
     return this.metric?(feet*.3048/1000).toFixed(digits)+' km':(feet/5280).toFixed(digits)+' mi';
   },
-  radius(){return this.metric?'1 km':'0.62 mi';},
+  radius(meters=1000){
+    return this.metric?(meters/1000)+' km':(meters/1609.344).toFixed(2)+' mi';
+  },
   methodology(text){
     return this.metric?text.replaceAll('⅓-mile','537 m').replace(/(\d+) (ft|feet)\b/g,(_,feet)=>this.shortFeet(Number(feet))):text;
   }

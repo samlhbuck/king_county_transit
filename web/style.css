@@ -509,3 +509,33 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 .map-framing #nearby-map{touch-action:none;user-select:none;-webkit-touch-callout:none;background:#145594;color:white;border-color:white;font-size:13px;min-height:38px}
 #nearby-status:empty{display:none}
 #nearby-status{flex-basis:100%;max-width:280px;background:#fffffff5;padding:6px 10px;border-radius:6px;font-size:13px}
+
+#nearby-choices:not([hidden]){
+  position:fixed;z-index:45;display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));
+  width:min(calc(var(--columns)*145px),44vw);background:white;
+  border:1px solid #b8cabb;box-shadow:0 4px 16px #173c3030;border-radius:10px;
+  overflow:hidden;user-select:none;touch-action:none
+}
+#nearby-choices [role=listbox]{display:contents}
+#nearby-choices [role=option]{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:0 10px;height:var(--height);border-bottom:1px solid #dce6df;font-size:14px}
+#nearby-choices strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#nearby-choices span{font-size:12px;white-space:nowrap}
+#nearby-choices [aria-selected=true],#nearby-confirm [value=choose]{color:white;background:#145594}
+#nearby-confirm{width:min(370px,92vw)}
+#nearby-confirm form>div{display:flex;justify-content:flex-end;gap:8px}
+#nearby-confirm button{min-height:44px}
+.nearby-you{animation:nearby-fade linear forwards}
+@keyframes nearby-fade{0%,65%{opacity:1}100%{opacity:0}}
+@media(max-height:510px){
+  #nearby-choices [role=option]{justify-content:center;padding:0 4px}
+  #nearby-choices span{display:none}
+}
+.nearby-radius{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;
+  position:sticky;bottom:0;background:#eaf4ff;color:#124877;font-size:13px;font-weight:600;
+  border-top:1px solid #bed7ec;font-variant-numeric:tabular-nums}
+.nearby-radius button,.mobile-route-picker .nearby-radius button{
+  min-height:42px;width:40px;margin:0;padding:0;background:transparent;border:0;
+  color:inherit;font-size:20px;text-align:center}
+.nearby-radius button:disabled{opacity:.35}
+.nearby-radius button:hover:not(:disabled){background:#cee5fa}
