@@ -253,6 +253,7 @@ class NearbyMap {
       if(choice)this.confirm(choice);
     };
     const press=()=>{
+      this.dismissPinned();
       picker.root.open=false;
       this.lastStep=0;
       this.adjusting=false;
@@ -320,7 +321,10 @@ class NearbyMap {
       this.pending=false;
       this.message.textContent=event.detail.message+' Tap Routes near me to retry.';
     });
-    document.addEventListener('route-origin-change',()=>this.hide());
+    document.addEventListener('route-origin-change',()=>{
+      this.gpsOrigin=null;
+      this.hide();
+    });
     document.addEventListener('route-location-cancel',()=>{
       this.pending=false;
       this.hide();
@@ -330,8 +334,36 @@ class NearbyMap {
       if(this.pending)document.dispatchEvent(new Event('route-location-cancel'));
       this.hide();
     });
-    this.map.drawNearby=unit=>{if(this.active&&this.map.origin)this.draw(unit);};
+    document.addEventListener('pointerdown',e=>{
+      if(this.pinned&&!this.menu.contains(e.target)&&!e.target.closest('.location-target'))this.dismissPinned();
+    },true);
+    document.addEventListener('keydown',e=>{
+      if(this.pinned&&e.key==='Escape'){
+        this.dismissPinned();
+        this.map.node.querySelector('.location-target')?.focus({preventScroll:true});
+      }
+    });
+    this.map.drawNearby=unit=>{
+      if(this.map.origin&&this.map.origin===this.gpsOrigin)this.draw(unit);
+    };
     picker.root.addEventListener('toggle',()=>{if(this.active)this.map.drawPoints();});
+  }
+  togglePinned(){
+    if(this.held)return;
+    if(this.pinned){this.dismissPinned();return;}
+    this.pinned=true;
+    this.pinnedView=[...this.map.view];
+    this.animateRadius=true;
+    this.picker.source='me';
+    this.picker.search.value='';
+    this.picker.render();
+    this.show();
+  }
+  dismissPinned(){
+    if(!this.pinned)return;
+    this.pinned=false;
+    this.restingView=this.pinnedView;
+    this.closeChoices();
   }
   async loadGeometry(){
     if(this.geometry||this.loadingGeometry)return;
@@ -374,7 +406,7 @@ class NearbyMap {
     if(next===picker.radius)return;
     picker.radius=next;
     picker.render();
-    if(this.held)this.show();
+    if(this.held||this.pinned)this.show();
     else{
       this.routes=this.nearest();
       this.message.textContent=this.routes.length?'':'No cached routes nearby.';
@@ -389,8 +421,8 @@ class NearbyMap {
     return this.picker.radius*this.map.scale/Math.cos(this.map.origin.lat*Math.PI/180);
   }
   openChoices(){
-    if(!this.held||!this.active)return;
-    if(!this.adjusting)this.flashUntil=performance.now()+1200;
+    if(!(this.held||this.pinned)||!this.active)return;
+    if(this.held&&!this.adjusting)this.flashUntil=performance.now()+1200;
     if(!this.loaded)return;
     if(!this.map.contextRoutes?.routes.length)this.loadGeometry();
     const options=document.createElement('div');
@@ -413,6 +445,17 @@ class NearbyMap {
       const name=document.createElement('strong'),distance=document.createElement('span');
       name.textContent=route.name||route.route_id;
       distance.textContent=routeUnits.shortMeters(route.distance);
+      if(this.pinned){
+        item.tabIndex=0;
+        item.onpointerenter=item.onfocus=()=>this.highlight(route);
+        item.onclick=()=>{
+          this.dismissPinned();
+          this.confirm(route);
+        };
+        item.onkeydown=e=>{
+          if(e.key==='Enter'||e.key===' '){e.preventDefault();item.click();}
+        };
+      }
       item.append(name,distance);
       options.append(item);
     }
@@ -455,6 +498,7 @@ class NearbyMap {
     this.message.textContent='';
     if(!this.active)return;
     this.active=false;
+    this.pinned=false;
     this.list.hidden=true;
     this.button.textContent='⌖ Routes near me';
     this.closeChoices();
@@ -467,6 +511,7 @@ class NearbyMap {
     const {picker,map}=this;
     this.pending=false;
     this.active=true;
+    this.gpsOrigin=map.origin;
     this.routes=this.nearest();
     this.button.textContent='⌖ Hold for routes';
     this.list.hidden=!this.loaded;
@@ -475,7 +520,7 @@ class NearbyMap {
     this.message.textContent=this.loaded===false?'Nearby stops unavailable.':this.loaded===undefined?'Loading stops…':
       this.routes.length?'':'No cached routes nearby.';
     picker.root.open=false;
-    this.button.focus({preventScroll:true});
+    if(!this.pinned)this.button.focus({preventScroll:true});
     map.interruptRide();
     if(this.restingView)this.closeChoices();
     this.openChoices();
@@ -513,11 +558,11 @@ class NearbyMap {
   draw(unit){
     const map=this.map,layer=map.originLayer;
     const [ox,oy]=map.xy([map.origin.x,map.origin.y]);
-    if(this.held||this.picker.root.open){
+    if(this.held||this.pinned||(this.active&&this.picker.root.open)){
       const area=map.el('circle',{class:'nearby-search-area',cx:ox,cy:oy,r:this.projectedRadius(),
         fill:'#167bd5','fill-opacity':.12,stroke:'#167bd5','stroke-opacity':.55,
         'vector-effect':'non-scaling-stroke'},layer);
-      if(this.held&&this.animateRadius&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if((this.held||this.pinned)&&this.animateRadius&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
         this.animateRadius=false;
         map.el('animate',{attributeName:'r',from:0,to:this.projectedRadius(),dur:'0.25s',begin:'indefinite'},area).beginElement();
       }
@@ -534,9 +579,21 @@ class NearbyMap {
     }
     const root=map.el('g',{transform:'translate('+ox+' '+oy+') scale('+unit+')'},layer);
     const lines=map.el('g',{},root),dots=map.el('g',{},root),labels=map.el('g',{},root);
-    map.el('circle',{class:'nearby-location',r:9,fill:'#167bd5',stroke:'white','stroke-width':3},root);
-    if(!this.held||this.picker.root.open)return;
-    const remaining=this.flashUntil-performance.now();
+    const target=map.el('g',{class:'location-target',role:'button',tabindex:0,'pointer-events':'all',
+      'aria-label':'Routes near my location','aria-controls':this.menu.id,'aria-expanded':String(!!this.pinned)},root);
+    map.el('title',{},target).textContent=this.pinned?'Close nearby routes':'Show nearby routes';
+    map.el('circle',{r:20,fill:'transparent'},target);
+    map.el('circle',{class:'nearby-location',r:9,fill:'#167bd5',stroke:'white','stroke-width':3},target);
+    target.onclick=e=>{e.stopPropagation();this.togglePinned();};
+    target.onkeydown=e=>{
+      if(e.key==='Enter'||e.key===' '){
+        e.preventDefault();
+        this.togglePinned();
+        if(this.pinned)this.menu.querySelector('[role=option],button:not(:disabled)')?.focus({preventScroll:true});
+      }
+    };
+    if(!(this.held||this.pinned)||this.picker.root.open)return;
+    const remaining=this.held?this.flashUntil-performance.now():0;
     if(remaining>0)map.el('text',{class:'nearby-you',style:'animation-duration:'+remaining+'ms','text-anchor':'middle',y:-19,fill:'#083968',stroke:'white','stroke-width':4,
       'paint-order':'stroke','font-size':14,'font-weight':700},root).textContent='You';
     const occupied=[[0,0,24,24],[0,-25,40,20]];

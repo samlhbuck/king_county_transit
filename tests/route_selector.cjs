@@ -192,11 +192,41 @@ let socket;
   await evaluate("document.querySelector('#nearby-confirm [value=cancel]').click()");
   await sleep(100);
   assert.equal(await evaluate("document.querySelector('#route').value"),before.route);
+  // A tap on the existing GPS fix opens the selector without another request.
+  await evaluate("navigator.geolocation.getCurrentPosition=()=>{throw Error('unexpected location request')}");
+  const dotPosition=()=>evaluate(`(()=>{
+    const r=document.querySelector('.nearby-location').getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};
+  })()`);
+  const tapAt=async point=>{
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await sleep(150);
+  };
+  const isOpen=()=>evaluate("!document.getElementById('nearby-choices').hidden&&!!document.querySelector('.nearby-search-area')&&!document.querySelector('.nearby-you')");
+  await tapAt(await dotPosition());
+  assert.ok(await isOpen(),'location tap keeps choices visible after release');
+  const larger=await evaluate(`(()=>{
+    const r=document.querySelector('#nearby-choices [data-step="1"]').getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};
+  })()`);
+  await tapAt(larger);
+  assert.ok(await isOpen(),'radius button keeps pinned list open');
+  assert.ok(Math.abs(await circleRadius()/initialRadius-1)<.001);
+  await tapAt(await dotPosition());
+  assert.equal(await isOpen(),false,'tap again to dismiss');
+  await tapAt(await dotPosition());
+  await tapAt(await nearbyRow());
+  assert.ok(await evaluate("document.getElementById('nearby-confirm').open"));
+  await evaluate("document.querySelector('#nearby-confirm [value=cancel]').click()");
+  await sleep(100);
+  assert.equal(await evaluate("document.querySelector('#route').value"),before.route);
   await evaluate("document.getElementById('open-origin').click()");
   assert.equal(await evaluate("document.querySelector('.mobile-route-picker').open"),false,'flagged location control stays on map');
   await evaluate("document.querySelector('#nearby-map + button').click()");
   assert.ok(await evaluate("document.querySelector('.mobile-route-picker').open"));
   const adjust=step=>evaluate(`document.querySelector('.mobile-route-picker [data-step="'+${step}+'"]').click()`);
+  await adjust(-1);
   await adjust(-1);
   await adjust(-1);
   assert.equal(await evaluate("document.querySelector('.mobile-route-picker .nearby-radius output').textContent"),'0.25 km');
@@ -219,6 +249,17 @@ let socket;
     const r=document.getElementById('nearby-map').getBoundingClientRect();
     return {x:r.x+r.width/2,y:r.y+r.height/2,button:'left',clickCount:1};
   })()`);
+  const clickAt=async point=>{
+    for(const type of ['mousePressed','mouseReleased']){
+      await send('Input.dispatchMouseEvent',{...mouse,...point,type,buttons:type==='mousePressed'?1:0});
+    }
+  };
+  await clickAt(await dotPosition());
+  assert.ok(await isOpen(),'desktop location click');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...await nearbyRow()});
+  await checkHighlight();
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape'});
+  assert.equal(await isOpen(),false,'escape dismisses pinned list');
   await send('Input.dispatchMouseEvent',{...mouse,type:'mousePressed',buttons:1});
   await evaluate("document.getElementById('nearby-map').blur()");
   await sleep(200);
@@ -238,6 +279,12 @@ let socket;
   await evaluate("document.querySelector('#nearby-confirm [value=choose]').click()");
   for(let i=0;i<300&&!await evaluate(`!document.getElementById('route').disabled&&document.getElementById('route').value!==${JSON.stringify(before.route)}`);i++)await sleep(100);
   assert.equal(await evaluate("document.querySelector('.frontage-stop[aria-pressed=true]').dataset.boardingId"),stopId);
+  const boardingView=await evaluate("document.getElementById('map').getAttribute('viewBox')");
+  await clickAt(await dotPosition());
+  assert.ok(await isOpen(),'location remains clickable after boarding');
+  await clickAt({x:850,y:380});
+  assert.equal(await isOpen(),false,'map click dismisses location choices');
+  assert.equal(await evaluate("document.getElementById('map').getAttribute('viewBox')"),boardingView);
   assert.deepEqual(exceptions,[]);
   console.log('Route selector: nearby sources, preserved route/viewport, cancellation and responsive picker layout passed');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});

@@ -539,3 +539,5 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   color:inherit;font-size:20px;text-align:center}
 .nearby-radius button:disabled{opacity:.35}
 .nearby-radius button:hover:not(:disabled){background:#cee5fa}
+.location-target,#nearby-choices [role=option]{cursor:pointer}
+.location-target:is(:hover,:focus-visible) .nearby-location{stroke:#083968}
