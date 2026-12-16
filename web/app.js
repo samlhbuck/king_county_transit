@@ -136,7 +136,34 @@ function presetRange(preset, data, today = seattleToday()) {
   }
   return null;
 }
-if (typeof module !== 'undefined') module.exports = {routeDescription, stopDisplayNames, closestStop, topStops, assignedStops, matchesStop, statusGroup, filterDevelopment, inPeriod, summarize, presetRange, sortChartRows, annualSummaries, statusClass, housingCost, rankDifferences, annualChange};
+// Number ranges overlap between operators. Keep unlabeled Metro routes neutral.
+const compareRouteNames=new Intl.Collator('en',{numeric:true}).compare;
+function transferGroups(connections,catalog){
+  const services=['Link','Sounder','Streetcar','RapidRide','Metro bus','ST Express','Shuttles','Other routes'];
+  const groups=new Map(services.map(service=>[service,[]]));
+  const byId=new Map(catalog.map(route=>[route.route_id,route]));
+  for(const connection of connections){
+    const info=byId.get(connection.routeId);
+    const agency=info?.agency_id;
+    let label=info?.name||connection.name;
+    let service='Other routes';
+    if(/\bshuttle\b/i.test(label)){
+      service='Shuttles';
+      if(label==='Shuttle'&&info?.long_name)label=info.long_name.replace(/ Shuttle Bus$/i,' Shuttle');
+    }else if(agency==='40'){
+      if(/^[12T] Line$/.test(label))service='Link';
+      else if(/^[NS] Line$/.test(label))service='Sounder';
+      else if(/^5\d\d$/.test(label))service='ST Express';
+    }else if(agency==='1'){
+      if(/rapid\s*ride/i.test(info.long_name))service='RapidRide';
+      else if(/^\d+$/.test(label))service='Metro bus';
+    }else if(agency==='23'&&/streetcar/i.test(label))service='Streetcar';
+    groups.get(service).push({...connection,label,available:!!info});
+  }
+  for(const rows of groups.values())rows.sort((a,b)=>compareRouteNames(a.label,b.label));
+  return [...groups].filter(([,rows])=>rows.length);
+}
+if (typeof module !== 'undefined') module.exports = {transferGroups, routeDescription, stopDisplayNames, closestStop, topStops, assignedStops, matchesStop, statusGroup, filterDevelopment, inPeriod, summarize, presetRange, sortChartRows, annualSummaries, statusClass, housingCost, rankDifferences, annualChange};
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
@@ -521,15 +548,33 @@ if (typeof document !== 'undefined') {
     }
     $('desktop-transfers').textContent='Transfers · '+connections.size;
     $('desktop-transfers').disabled=!connections.size;
-    for(const connection of connections.values()){
-      const button=el('button',connection.name,'connection-route');
-      // This render runs before load() clears busy. connect() guards in-flight loads.
-      button.disabled=!catalog.some(r=>r.route_id===connection.routeId);
-      button.dataset.routeId=connection.routeId;
-      button.setAttribute('aria-label',`Explore ${connection.name}`);
-      button.title=`${connection.source.name} · ${connection.sameStop?'Same boarding stop':connection.distanceFeet+' ft straight-line; walking access unverified'}`;
-      button.addEventListener('click',()=>connect(connection.routeId,connection.source));
-      $('transfers').append(button);
+    for(const [service,routes] of transferGroups(connections.values(),catalog)){
+      let buttons=$('transfers');
+      if(connections.size>4){
+        const group=el('div',undefined,'transfer-group');
+        group.setAttribute('role','group');
+        group.setAttribute('aria-label',service);
+        buttons=el('div',undefined,'transfer-buttons');
+        group.append(el('span',service,'transfer-service'),buttons);
+        $('transfers').append(group);
+      }
+      for(const connection of routes){
+        const button=el('button',connection.label,'connection-route');
+        button.disabled=!connection.available;
+        button.dataset.routeId=connection.routeId;
+        button.setAttribute('aria-label',`Explore ${connection.label} · ${service}`);
+        const access=connection.sameStop?'Same boarding stop':connection.distanceFeet+' ft straight-line, walking access unverified';
+        const detail=`${connection.source.name} · ${access}`;
+        button.setAttribute('aria-description',detail);
+        const describe=()=>{$('transfer-note').textContent=detail;};
+        const clear=()=>{$('transfer-note').textContent='';};
+        button.addEventListener('focus',describe);
+        button.addEventListener('blur',clear);
+        button.addEventListener('pointerenter',describe);
+        button.addEventListener('pointerleave',clear);
+        button.addEventListener('click',()=>connect(connection.routeId,connection.source));
+        buttons.append(button);
+      }
     }
     if(!connections.size)$('transfer-note').textContent='No connections found in cached data.';
   }

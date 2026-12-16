@@ -399,10 +399,12 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   #desktop-details{top:124px;left:12px;bottom:180px;width:min(500px,calc(100vw - 100px));
     overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:8px}
   #desktop-details .workspace{display:block}
+  #desktop-details .map-panel>.panel-heading{position:static}
   #desktop-details .map-panel,#desktop-details aside{position:static;max-height:none}
   #desktop-details .summary-heading,#desktop-details .summary-toggle{flex-wrap:wrap}
   #desktop-details .summary-body,#desktop-details #transfer-lens{display:block}
-  #desktop-details #transfers{flex-wrap:wrap;max-height:120px;overflow:auto}
+  #desktop-details #transfers{flex-wrap:wrap;max-height:none;overflow:visible}
+  #desktop-details #transfer-note{line-height:1.4;min-height:2.8em;margin:6px 0 0}
   #desktop-transfers{display:block;position:absolute;left:112px;top:8px;width:126px;
     min-height:32px;padding:4px;font-size:13px;font-variant-numeric:tabular-nums}
   #frontage-lens{bottom:24px;left:50%;transform:translateX(-50%);width:min(960px,calc(100vw - 150px));padding:8px 16px}
@@ -450,4 +452,16 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 @keyframes route-start-pulse{
   from{opacity:1;transform:scale(1)}
   to{opacity:0;transform:scale(2.15)}
+}
+
+.transfer-group{flex:0 0 100%;display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px;align-items:baseline}
+.transfer-group+.transfer-group{border-top:1px solid #e4ebe5;padding-top:7px}
+.transfer-service{font-size:13px;font-weight:600;color:#456053}
+.transfer-buttons{display:flex;flex-wrap:wrap;gap:5px}
+#desktop-details .connection-route{min-width:36px;min-height:32px;font-variant-numeric:tabular-nums}
+#desktop-details .connection-route:is(:hover,:focus-visible){background:#e6f3e9;border-color:#488566}
+#connection-list #transfers{max-height:none;overflow:visible;padding:0}
+@media(max-width:650px){
+  .transfer-group{grid-template-columns:1fr}
+  #connection-list .connection-route{min-width:44px}
 }

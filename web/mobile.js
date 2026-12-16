@@ -69,7 +69,7 @@ if(typeof window!=='undefined')window.MobileRides=class{
     this.setConnectionsOpen=open=>{
       this.connectionList.hidden=!open;
       this.connectionToggle.setAttribute('aria-expanded',String(open));
-      this.connectionToggle.textContent=`Connections (${this.transfers.children.length}) ${open?'▴':'▾'}`;
+      this.connectionToggle.textContent=`Connections (${this.transfers.querySelectorAll('.connection-route').length}) ${open?'▴':'▾'}`;
     };
     this.connectionToggle.addEventListener('click',()=>this.setConnectionsOpen(this.connectionList.hidden));
     this.connectionList.addEventListener('keydown',event=>{
@@ -78,7 +78,7 @@ if(typeof window!=='undefined')window.MobileRides=class{
     this.scrollBody.addEventListener('click',()=>this.setConnectionsOpen(false));
     this.refreshConnections=()=>{
       if(!this.media.matches)return;
-      const count=this.transfers.children.length;
+      const count=this.transfers.querySelectorAll('.connection-route').length;
       this.connectionList.hidden=true;this.connectionToggle.setAttribute('aria-expanded','false');
       this.connectionToggle.textContent=`Connections (${count}) ▾`;
       this.connectionFooter.replaceChildren();

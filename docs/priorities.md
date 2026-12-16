@@ -172,6 +172,8 @@ Observation (2026-11-14): During a real southbound ride on Route 60, parts of th
 - Acceptance: Route 60 southbound has one continuous scrubber corresponding to the selected southbound traversal, including the streets actually traveled rather than dimming/excluding them as another shape. Northbound uses its own traversal; switching directions changes the scrubber coherently. Minor spurs do not create extra choices, fake jumps or detours. Verify against stop order and feed geometry, and regression-test Route G, 10, 217, loops, short turns and any genuine major branches. Validate on an actual device. Diagnose/repair separately from the future live-GPS implementation.
 
 44 — Desktop full-viewport map-first layout and feature parity [P0 · IMPLEMENTED LOCALLY · VERIFY]
+Transfer list (2026-12-15). Sort route numbers numerically within service groups. Lists over four choices use headings for Link, Sounder, streetcar, RapidRide, Metro bus, ST Express, shuttles and other routes where present. Keep Metro routes neutral when the catalog does not distinguish local and express service. Distinguish the 1 Line and 2 Line shuttles. Keep route IDs, boarding evidence and walking uncertainty intact. Local tests cover ordering, names, agency boundaries and mobile count behavior. Checked the full First Hill list in desktop Chrome. Real-device review open.
+
 Panel revision (2026-12-15). Route details now puts stop navigation, transfers and next departures together. The duplicate stop heading, development summary, charts and permit controls are hidden. The full-viewport desktop map remains P0.
 
 
