@@ -63,6 +63,18 @@ let socket;
       getComputedStyle(document.querySelector('.stop-marker[aria-pressed=true] .stop-symbol')).fill,
       document.getElementById('frontage-nearest').textContent
     ]`),[false,'rgb(23, 63, 87)','Occidental Mall']);
+    const zoning=await evaluate(`(()=>{
+      const toggle=document.querySelector('#frontage-lens #show-zoning');
+      const r=toggle.getBoundingClientRect();
+      const reachable=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===toggle;
+      const view=document.getElementById('map').getAttribute('viewBox');
+      const layer=document.querySelector('.zoning-layer');
+      toggle.click();
+      const shown=layer.style.display!=='none';
+      toggle.click();
+      return [reachable,shown,layer.style.display==='none',view===document.getElementById('map').getAttribute('viewBox')];
+    })()`);
+    assert.deepEqual(zoning,[true,true,true,true]);
     const cue=await evaluate(`(()=>{
       const slider=document.getElementById('frontage-position');
       const reverse=document.getElementById('frontage-reverse');

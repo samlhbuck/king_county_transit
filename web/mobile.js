@@ -52,9 +52,6 @@ if(typeof window!=='undefined')window.MobileRides=class{
     this.detailNodes=[document.querySelector('.route-tools'),...document.querySelectorAll('.map-panel > :not(.map-wrap):not(.panel-heading):not(#frontage-lens)'),document.querySelector('.workspace > aside'),...document.querySelectorAll('#dashboard > .projects-panel,#dashboard > details')].filter(Boolean).map(node=>{
       const anchor=document.createComment('desktop details');node.before(anchor);return {node,anchor};
     });
-    const zoning=document.getElementById('show-zoning');
-    this.zoningAnchor=document.createComment('desktop zoning control');zoning.parentElement.before(this.zoningAnchor);
-    this.zoningControl=zoning.parentElement;this.zoningControl.classList.add('map-zoning-toggle');
     this.detailHandle=document.createElement('button');this.detailHandle.id='mobile-detail-handle';
     this.detailHandle.textContent='Expand details';this.detailHandle.addEventListener('click',()=>{if(this.detailDragged){this.detailDragged=false;return;}this.setDetailLevel(this.detailLevel===2?1:2);});
     this.closeDetails=document.createElement('button');this.closeDetails.id='mobile-close-details';this.closeDetails.textContent='×';this.closeDetails.setAttribute('aria-label','Close route details');this.closeDetails.title='Close route details';this.closeDetails.addEventListener('click',()=>this.setMode('map'));
@@ -173,7 +170,6 @@ if(typeof window!=='undefined')window.MobileRides=class{
     this.detailPanel.hidden=!mobile||this.mode!=='details';
     document.body.classList.toggle('mobile-map-app',mobile);
     document.documentElement.classList.toggle('mobile-map-frame',mobile);
-    if(mobile)document.querySelector('.map-wrap').append(this.zoningControl);else this.zoningAnchor.after(this.zoningControl);
 
     this.dialog.close();
     document.getElementById('cancel-pin').click();

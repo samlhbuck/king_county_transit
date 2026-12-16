@@ -178,6 +178,8 @@ Observation (2026-11-14): During a real southbound ride on Route 60, parts of th
 44 — Desktop full-viewport map-first layout and feature parity [P0 · IMPLEMENTED LOCALLY · VERIFY]
 Transfer list (2026-12-15). Sort route numbers numerically within service groups. Lists over four choices use headings for Link, Sounder, streetcar, RapidRide, Metro bus, ST Express, shuttles and other routes where present. Keep Metro routes neutral when the catalog does not distinguish local and express service. Distinguish the 1 Line and 2 Line shuttles. Keep route IDs, boarding evidence and walking uncertainty intact. Local tests cover ordering, names, agency boundaries and mobile count behavior. Checked the full First Hill list in desktop Chrome. Real-device review open.
 
+Current zoning (2026-12-15). Keep one toggle on the profile beside the desktop scrubber controls and anchored just above the mobile strip, including when collapsed. It is reachable with Route details closed. Chrome checks verified that toggling preserves the camera and resizing between 320 and 1280 CSS px retains state without overlapping the scrub target, Elevation, Transfers, Reverse or RIDE. Actual-device review remains open.
+
 Panel revision (2026-12-15). Route details now puts stop navigation, transfers and next departures together. The duplicate stop heading, development summary, charts and permit controls are hidden. The full-viewport desktop map remains P0.
 
 

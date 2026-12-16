@@ -141,7 +141,7 @@ body.placing-origin #mobile-sheet{visibility:hidden}
  body.mobile-map-app #frontage-lens,body.mobile-map-app.mobile-nearby[data-sheet-level] #frontage-lens,body.mobile-map-app.mobile-nearby #frontage-lens{bottom:env(safe-area-inset-bottom);height:auto;padding:4px 12px 3px;z-index:15;background:#fffffff5}
  body.mobile-map-app .map-framing{top:calc(112px + env(safe-area-inset-top))}
  body.mobile-map-app .zoom{top:calc(112px + env(safe-area-inset-top))}
- body.mobile-map-app .map-zoning-toggle{bottom:calc(var(--mobile-profile-height) + 12px + env(safe-area-inset-bottom))}
+ body.mobile-map-app .map-zoning-toggle{bottom:calc(100% + 12px)}
  #mobile-detail-panel:not([hidden]){height:32dvh;border-radius:18px 18px 0 0;box-shadow:0 -4px 20px #0002;z-index:25}
  #mobile-detail-panel[data-level="2"]:not([hidden]){height:72dvh}
  #mobile-detail-handle{touch-action:none;min-height:44px;width:55%;margin-bottom:6px}
@@ -255,7 +255,6 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 }
 
 @media(max-width:650px){
- body.mobile-map-app.profile-collapsed .map-zoning-toggle{bottom:calc(24px + env(safe-area-inset-bottom))}
  body.mobile-map-app.profile-collapsed #map-attribution{bottom:calc(16px + env(safe-area-inset-bottom));max-width:calc(100% - 110px)}
  body.mobile-map-app .mobile-nav #mobile-details{color:#204f40}
 }
@@ -409,6 +408,11 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
     min-height:32px;padding:4px;font-size:13px;font-variant-numeric:tabular-nums}
   #frontage-lens{bottom:24px;left:50%;transform:translateX(-50%);width:min(960px,calc(100vw - 150px));padding:8px 16px}
   #profile-lens-mode{position:absolute;top:8px;left:16px}
+  #frontage-lens .map-zoning-toggle{
+    position:absolute;top:8px;left:246px;display:flex;flex-direction:row;align-items:center;
+    gap:6px;min-height:32px;padding:0 6px;font-size:13px;color:#204f40;cursor:pointer
+  }
+  #frontage-lens .map-zoning-toggle:hover{background:#edf4ef;border-radius:6px}
   #project-floating-card{bottom:184px}
   #status{position:fixed;top:124px;left:12px;z-index:22;background:white;padding:8px;border-radius:6px}
   body:not(.route-loading) #status:not(.error){display:none}

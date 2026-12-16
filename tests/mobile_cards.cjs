@@ -43,7 +43,7 @@ let socket;
   await evaluate(`document.getElementById('mobile-details').click()`);
   assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),'no horizontal page overflow');
   assert.ok(await evaluate(`document.getElementById('map').getBoundingClientRect().height>150`),'map visible');
-  assert.ok(await evaluate(`document.querySelector('.map-wrap #show-zoning')!==null`),'zoning on map');
+  assert.ok(await evaluate(`document.querySelector('#frontage-lens #show-zoning')!==null`),'zoning on scrubber');
   assert.ok(await evaluate(`document.getElementById('departure-lens').offsetHeight>0`),'departures visible');
   assert.equal(await evaluate(`document.querySelector('.summary-body').offsetHeight`),0,'development hidden');
   assert.ok(await evaluate(`document.getElementById('mobile-detail-panel').getBoundingClientRect().height>100`),'info card has visible content');
