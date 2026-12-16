@@ -64,3 +64,34 @@ Show debug grid exposes eligible bounds, square-cell outlines and per-route cand
 Enable Compare shared-stop transfer emphasis independently of the grid/coverage choices, or add contextTransfers=1 alongside contextRoutes=1. During and after scrubbing, eligible connecting lines gently strengthen within 600 feet along the chosen traversal of a verified cached shared boarding stop. Smoothstep weighting peaks at that stop and fades in either traversal direction; it does not use straight-line distance to a crossing. The resting cue remains after closing a preview to support rediscovery. Turning the option off restores the baseline styling immediately.
 
 The profile's exact boarding ID must match a same-stop boarding location in the cached transfer record. Opposite boarding IDs grouped into one physical stop do not qualify unless actually served by this profile; nearby-only connections need walking-access validation before inclusion. No timetable, current departure or accessibility guarantee is implied. This cue never overrides grid eligibility or opens a preview automatically. Preview selection takes precedence over transfer styling. No permanent route badges are added. First-time-user discovery and iPhone performance still need human evaluation.
+
+## Map-scale stop eligibility comparison (item 48)
+
+Enable with `/?contextRoutes=1&contextVisibility=scale`, or check
+**Compare map-scale stop eligibility**. Uncheck to return to the selected grid;
+the default is unchanged. The filter bypass shows intersecting cached lines even
+without stop data. When scale mode is on, grid coverage emphasis is suspended;
+shared-stop transfer styling stays independent.
+
+The camera's ground meters per CSS pixel are calculated from its SVG transform
+and the focus latitude (Web Mercator correction). The focused point is the
+visible scrubber pin, otherwise the viewport center. Only intersecting cached
+lines are candidates. At up to 2 m/px, the route needs an in-view boarding stop
+within 300 ground meters of the focus. At wider scales it needs two in-view
+boarding stops separated by at least the larger of 350 ground meters and 90
+pixels' ground distance. These provisional cutoffs are independent of the
+viewport's box or aspect ratio. Panning or resizing can still change which stops
+are in view. The active route is not filtered. Missing boarding data does not
+qualify a line; this is not a claim about walk access, transfers, or service.
+Existing per-route OneBusAway caches supply the stop coordinates; there is no
+new upstream request. Route-level stop spread is not evidence of a single
+connected direction or trip.
+
+Use visibility diagnostics to see the current scale, stop counts and eligibility
+reasons. Check the real Route 44 → 67 case first with the filter off (missing
+lines indicate a cache gap), then compare eligible routes while scrubbing and
+zooming near the actual boarding stops. The automated test uses a synthetic
+44/67-like crossing and does not assert the contents of the live cache.
+`node tests/scale_visibility.cjs` checks the rule; run
+`CHROME_BIN=/path/to/chromium node tests/scale_visibility_browser.cjs` for the
+browser layer comparison on desktop and narrow viewports.

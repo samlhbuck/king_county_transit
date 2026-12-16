@@ -80,6 +80,26 @@ function analyzeContextRoutes(routes,width,height,config={},usableArea){
   settings={...settings,referenceSpan};
   return {referenceSpan,results:new Map(routes.map(route=>[route.id,routeVisibility(route.paths,width,height,settings)])),grid:visibilityGrid(width,height,settings)};
 }
+const scaleEligibilityDefaults={closeMaxMetersPerPixel:2,nearbyMeters:300,minSpreadMeters:350,spreadPixels:90};
+function groundFactor(y){return 1/Math.cosh(y/6378137);}
+function scaleRouteEligibility(route,{bounds,focus,projectedMetersPerPixel},config=scaleEligibilityDefaults){
+  const [west,south,east,north]=bounds;
+  const ground=groundFactor(focus[1]),metersPerPixel=projectedMetersPerPixel*ground;
+  const close=metersPerPixel<=config.closeMaxMetersPerPixel;
+  const spreadMeters=Math.max(config.minSpreadMeters,metersPerPixel*config.spreadPixels);
+  const candidate=route.paths.some(path=>path.some((p,i)=>i>0&&
+    clippedLength(path[i-1],p,west,south,east-west,north-south)?.length>0));
+  const points=(route.boardingPoints||[]).filter(([x,y])=>x>=west&&x<=east&&y>=south&&y<=north);
+  const squaredDistance=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2;
+  const threshold=(close?config.nearbyMeters:spreadMeters)/ground;
+  const limit=threshold**2;
+  const passes=candidate&&(close
+    ?points.some(p=>squaredDistance(p,focus)<=limit)
+    :points.some((p,i)=>points.some((q,j)=>j>i&&squaredDistance(p,q)>=limit)));
+  const reason=!candidate?'line offscreen':!route.boardingPoints?.length?'no cached boarding stops'
+    :passes?(close?'nearby stop':'stop spread'):(close?'no nearby in-view stop':'insufficient in-view stop spread');
+  return {candidate,passes,reason,metersPerPixel,close,spreadMeters,stopCount:points.length};
+}
 // A visual comparison only: eligibility still comes from routeVisibility.
 // Partial cell traversal makes emphasis continuous between qualifying-cell counts.
 function coverageEmphasis(result){
@@ -125,7 +145,7 @@ function contextualHits(routes,point,project,tolerance=12){
     return best;
   }).filter(Boolean).sort((a,b)=>a.gap-b.gap||a.route.id.localeCompare(b.route.id));
 }
-if(typeof module!=='undefined')module.exports={routeVisibility,visibilityGrid,clippedLength,contextualHits,coverageEmphasis,analyzeContextRoutes,verifiedTransferPoints,transferProximity};
+if(typeof module!=='undefined')module.exports={routeVisibility,visibilityGrid,clippedLength,contextualHits,coverageEmphasis,analyzeContextRoutes,verifiedTransferPoints,transferProximity,scaleRouteEligibility};
 if(typeof window!=='undefined')window.ContextRoutes=class{
   constructor(map,actions={}){
     this.actions=actions;this.visibleIds=new Set();this.coverage=new Map();
@@ -134,6 +154,7 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     this.transferPoints=[];this.transferPosition=null;this.transferWeights=new Map();
     this.map=map;this.config={...routeVisibilityDefaults};
     const initialMode=new URLSearchParams(location.search).get('contextGrid');if(['square','calibrated'].includes(initialMode))this.config.mode=initialMode;
+    this.useScale=new URLSearchParams(location.search).get('contextVisibility')==='scale';
     this.filtered=true;this.debug=new URLSearchParams(location.search).get('routeGrid')==='1';this.routes=[];
     map.node.addEventListener('pointerdown',event=>{this.pointerType=event.pointerType;});
     map.node.addEventListener('click',event=>{
@@ -154,7 +175,8 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     const controls=document.createElement('details');controls.id='route-visibility-controls';
     const title=document.createElement('summary');title.textContent='Experimental route visibility';controls.append(title);
     const toggle=(text,value,change)=>{const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=value;input.onchange=()=>{change(input.checked);this.schedule();};label.append(input,document.createTextNode(text));controls.append(label);return input;};
-    toggle('Apply grid filter',true,v=>this.filtered=v);toggle('Show debug grid',this.debug,v=>this.debug=v);
+    toggle('Apply visibility filter',true,v=>this.filtered=v);toggle('Show visibility diagnostics',this.debug,v=>this.debug=v);
+    toggle('Compare map-scale stop eligibility',this.useScale,v=>this.useScale=v).id='context-scale-eligibility';
     toggle('Compare coverage emphasis',this.emphasis,v=>this.emphasis=v).id='context-coverage-emphasis';
     toggle('Compare shared-stop transfer emphasis',this.transferEnabled,v=>{this.transferEnabled=v;this.setTransferProgress(this.transferPosition);}).id='context-transfer-emphasis';
     const note=document.createElement('p');note.textContent='Coverage emphasis measures visible geometry. Transfer emphasis uses cached shared boarding stops; schedules and walking connections are unverified.';controls.append(note);
@@ -184,7 +206,7 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
   }
   dismiss(){this.card?.remove();this.card=null;this.previewId=null;this.paint();}
   paint(){for(const [id,node] of this.nodes||[]){
-    const style=this.emphasis?coverageEmphasis(this.coverage.get(id)):{opacity:.55,width:2};
+    const style=this.emphasis&&!this.useScale?coverageEmphasis(this.coverage.get(id)):{opacity:.55,width:2};
     const proximity=this.transferWeights.get(id)||0;
     const color=proximity?`hsl(212 ${25+40*proximity}% ${45-5*proximity}%)`:'#5c7189';
     node.setAttribute('stroke',id===this.previewId?'#435c83':color);
@@ -226,6 +248,12 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     const rect=m.node.getBoundingClientRect(),ctm=m.node.getScreenCTM();if(!ctm||!rect.width||!rect.height)return;
     const screen=p=>{const [x,y]=m.xy(p);return [ctm.a*x+ctm.c*y+ctm.e-rect.left,ctm.b*x+ctm.d*y+ctm.f-rect.top];};
     const [vx,vy,vw,vh]=m.visibleBounds(),a=m.inverse(vx,vy),b=m.inverse(vx+vw,vy+vh);
+    if(this.useScale){
+      const bounds=[a[0],b[1],b[0],a[1]],pin=m.profilePin;
+      const focus=pin&&pin.x>=a[0]&&pin.x<=b[0]&&pin.y>=b[1]&&pin.y<=a[1]
+        ?[pin.x,pin.y]:[(a[0]+b[0])/2,(a[1]+b[1])/2];
+      return this.updateScale({bounds,focus,projectedMetersPerPixel:1/(m.scale*Math.hypot(ctm.a,ctm.b))});
+    }
     const projected=this.routes.map(route=>({...route,paths:route.paths.filter((_,i)=>{
       const box=route.bounds[i];return box[0]<=b[0]&&box[2]>=a[0]&&box[1]<=a[1]&&box[3]>=b[1];
     }).map(p=>p.map(screen))}));
@@ -253,5 +281,33 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     }
     if(g.mode!=='baseline'){const a=point(g.eligible[0],g.eligible[1]),b=point(g.eligible[2],g.eligible[3]);m.el('rect',{class:'eligible-bounds',x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y,fill:'none',stroke:'#a35f1d','stroke-width':2,'vector-effect':'non-scaling-stroke'},this.debugLayer);}
     const p=point(g.x,g.y-8),label=m.el('text',{x:p.x,y:p.y,'font-size':12/ctm.a,fill:'#183630',stroke:'white','stroke-width':3/ctm.a,'paint-order':'stroke'},this.debugLayer);label.textContent=`${result.count} cells · ${result.passes?'PASS':'FAIL · selected retained'}`;
+  }
+  updateScale(view){
+    const results=new Map();
+    this.analysis=null;
+    this.coverage.clear();
+    this.visibleIds.clear();
+    const [west,south,east,north]=view.bounds;
+    for(const route of this.routes){
+      const paths=route.paths.filter((_,i)=>{
+        const box=route.bounds[i];return box[0]<=east&&box[2]>=west&&box[1]<=north&&box[3]>=south;
+      });
+      const result=scaleRouteEligibility({...route,paths},view);
+      results.set(route.id,result);
+      const show=route.id!==this.map.data.routeId&&(this.filtered?result.passes:result.candidate);
+      if(show)this.visibleIds.add(route.id);
+      this.nodes.get(route.id).setAttribute('tabindex',show?'0':'-1');
+    }
+    if(this.previewId&&!this.visibleIds.has(this.previewId))this.dismiss();
+    this.paint();
+    this.debugLayer.replaceChildren();this.debugLayer.style.display='none';
+    const sample=results.values().next().value;
+    const rule=sample?.close?`stop within ${scaleEligibilityDefaults.nearbyMeters} m`:`in-view stops at least ${Math.round(sample?.spreadMeters||0)} m apart`;
+    this.status.textContent=sample?`${this.visibleIds.size} contextual routes · ${sample.metersPerPixel.toFixed(2)} ground m/px · ${rule}. Cached stops only.`:'No cached contextual route geometry.';
+    this.metrics.hidden=!this.debug;
+    if(this.debug)this.metrics.textContent=['Route · visible stops · eligibility',...this.routes.map(route=>{
+      const result=results.get(route.id);
+      return [this.actions.describe?.(route.id)?.name||route.id,result.stopCount,result.reason].join(' · ');
+    })].join('\n');
   }
 };
