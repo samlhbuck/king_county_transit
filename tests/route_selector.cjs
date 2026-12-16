@@ -153,6 +153,22 @@ let socket;
     assert.ok(await evaluate("!!document.querySelector('.nearby-location')"));
   }
   await hold();
+  for(let i=0;i<80&&!await evaluate("!!document.querySelector('.nearby-line')");i++)await sleep(50);
+  const previewColors=()=>evaluate(`(()=>{
+    const rows=[...document.querySelectorAll('#nearby-choices [role=option]')];
+    const lines=[...document.querySelectorAll('.nearby-line')];
+    const badges=[...document.querySelectorAll('.nearby-route')];
+    return rows.map(row=>{
+      const matches=el=>el.dataset.routeId===row.dataset.routeId;
+      return {id:row.dataset.routeId,color:getComputedStyle(row).borderLeftColor,
+        line:getComputedStyle(lines.find(matches)).stroke,
+        badge:badges.find(matches)?getComputedStyle(badges.find(matches).querySelector('rect')).fill:null};
+    });
+  })()`);
+  const colors=await previewColors();
+  assert.ok(colors.length>1&&colors.every(c=>c.color===c.line),'each nearby line matches its selector row');
+  assert.ok(colors.some(c=>c.badge)&&colors.every(c=>!c.badge||c.badge===c.color),'badges use line colors');
+  assert.ok(new Set(colors.map(c=>c.line)).size>1,'multiple distance colors');
   const circleRadius=()=>evaluate("Number(document.querySelector('.nearby-search-area').getAttribute('r'))");
   const initialRadius=await circleRadius();
   assert.ok(initialRadius>0);
@@ -168,9 +184,10 @@ let socket;
   await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[smaller]});
   await sleep(80);
   assert.ok(Math.abs(await circleRadius()/initialRadius-.75)<.001);
+  for(const current of await previewColors())assert.equal(current.line,colors.find(c=>c.id===current.id).line);
   assert.equal(await evaluate("document.querySelector('#nearby-choices output').textContent"),'0.75 km');
   await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  assert.ok(await evaluate("!document.querySelector('.nearby-search-area')&&!document.getElementById('nearby-confirm').open"));
+  assert.ok(await evaluate("!document.querySelector('.nearby-search-area,.nearby-line')&&!document.getElementById('nearby-confirm').open"));
   const nearbyRow=()=>evaluate(`(()=>{
     const row=document.querySelector('#nearby-choices [role=option]');
     const r=row.getBoundingClientRect();
@@ -215,6 +232,7 @@ let socket;
   assert.ok(Math.abs(await circleRadius()/initialRadius-1)<.001);
   await tapAt(await dotPosition());
   assert.equal(await isOpen(),false,'tap again to dismiss');
+  assert.equal(await evaluate("document.querySelectorAll('.nearby-line').length"),0);
   await tapAt(await dotPosition());
   await tapAt(await nearbyRow());
   assert.ok(await evaluate("document.getElementById('nearby-confirm').open"));
@@ -241,6 +259,9 @@ let socket;
   const [imperial,feet]=await distanceLabels();
   assert.match(imperial,/ ft$/);
   assert.match(feet,/±49 ft/);
+  assert.ok(await evaluate("!!document.querySelector('.nearby-line')"),'nearby list shows route geometry');
+  await evaluate("document.querySelectorAll('.route-sources button')[2].click()");
+  assert.equal(await evaluate("document.querySelectorAll('.nearby-line').length"),0,'All routes clears temporary lines');
   await evaluate("document.querySelector('.mobile-route-picker').open=false");
   await send('Emulation.setTouchEmulationEnabled',{enabled:false});
   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});

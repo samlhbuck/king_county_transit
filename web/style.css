@@ -541,3 +541,5 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 .nearby-radius button:hover:not(:disabled){background:#cee5fa}
 .location-target,#nearby-choices [role=option]{cursor:pointer}
 .location-target:is(:hover,:focus-visible) .nearby-location{stroke:#083968}
+#nearby-choices [role=option]{border-left:5px solid var(--distance-color)}
+#nearby-choices [aria-selected=true]{background:var(--distance-color)}

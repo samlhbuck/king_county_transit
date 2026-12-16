@@ -196,6 +196,9 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       for(const route of (query?routes:routes.slice(0,10))){
         const button=document.createElement('button');button.type='button';
         button.textContent=[route.name||route.route_id,route.description||route.long_name,Number.isFinite(route.distance)?routeUnits.shortMeters(route.distance):null].filter(Boolean).join(' · ');
+        if(this.preview&&this.source==='me'&&origin&&!query){
+          button.style.borderLeft='5px solid '+nearbyColor(route.distance);
+        }
         button.setAttribute('aria-pressed',String(native.value===route.route_id));
         button.addEventListener('click',()=>this.choose(route));this.list.append(button);
       }
@@ -215,6 +218,16 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     });
   }
 };
+
+// Fixed straight-line distances keep a route's color stable as the radius changes.
+function nearbyColor(meters){
+  if(meters<=125)return '#006846';
+  if(meters<=250)return '#007579';
+  if(meters<=500)return '#2759ae';
+  if(meters<=750)return '#7744a2';
+  if(meters<=1000)return '#aa356b';
+  return '#a44411';
+}
 
 // Opt-in map preview of the same boarding choices as the unfiltered nearby list.
 class NearbyMap {
@@ -346,7 +359,17 @@ class NearbyMap {
     this.map.drawNearby=unit=>{
       if(this.map.origin&&this.map.origin===this.gpsOrigin)this.draw(unit);
     };
-    picker.root.addEventListener('toggle',()=>{if(this.active)this.map.drawPoints();});
+    const refreshList=()=>{
+      if(!this.gpsOrigin)return;
+      if(this.listVisible){
+        this.routes=this.nearest();
+        this.loadGeometry();
+      }
+      this.map.drawPoints();
+    };
+    picker.root.addEventListener('toggle',refreshList);
+    picker.search.addEventListener('input',refreshList);
+    picker.sourceButtons.all.addEventListener('click',refreshList);
   }
   togglePinned(){
     if(this.held)return;
@@ -365,14 +388,17 @@ class NearbyMap {
     this.restingView=this.pinnedView;
     this.closeChoices();
   }
+  get listVisible(){
+    return this.picker.root.open&&this.picker.source==='me'&&!this.picker.search.value;
+  }
   async loadGeometry(){
-    if(this.geometry||this.loadingGeometry)return;
+    if(this.geometry||this.loadingGeometry||this.map.contextRoutes?.routes.length)return;
     this.loadingGeometry=true;
     try{
       const response=await fetch('/api/context-routes');
       if(!response.ok)return;
       this.geometry=(await response.json()).routes;
-      if(this.selected)this.map.drawPoints();
+      if(this.held||this.pinned||this.listVisible)this.map.drawPoints();
     }catch{
       // The boarding stop remains usable even if linework is unavailable.
     }finally{this.loadingGeometry=false;}
@@ -424,7 +450,7 @@ class NearbyMap {
     if(!(this.held||this.pinned)||!this.active)return;
     if(this.held&&!this.adjusting)this.flashUntil=performance.now()+1200;
     if(!this.loaded)return;
-    if(!this.map.contextRoutes?.routes.length)this.loadGeometry();
+    this.loadGeometry();
     const options=document.createElement('div');
     options.setAttribute('role','listbox');
     options.setAttribute('aria-label','Nearby routes');
@@ -440,6 +466,8 @@ class NearbyMap {
     for(const [index,route] of this.routes.entries()){
       const item=document.createElement('div');
       item.dataset.index=index;
+      item.dataset.routeId=route.route_id;
+      item.style.setProperty('--distance-color',nearbyColor(route.distance));
       item.setAttribute('role','option');
       item.setAttribute('aria-selected','false');
       const name=document.createElement('strong'),distance=document.createElement('span');
@@ -448,6 +476,7 @@ class NearbyMap {
       if(this.pinned){
         item.tabIndex=0;
         item.onpointerenter=item.onfocus=()=>this.highlight(route);
+        item.onpointerleave=item.onblur=()=>{if(this.selected===route)this.highlight(null);};
         item.onclick=()=>{
           this.dismissPinned();
           this.confirm(route);
@@ -555,10 +584,37 @@ class NearbyMap {
     }
     map.setView();
   }
+  drawRouteLines(layer){
+    const map=this.map;
+    // The SVG projection changes when the main route changes. Reuse path data
+    // during hover, panning and zooming within that projection.
+    if(this.projection!==map.bounds){
+      this.projection=map.bounds;
+      this.pathCache=new WeakMap();
+    }
+    // Draw nearest routes last on shared streets, then the highlighted route.
+    const routes=this.routes.filter(route=>route!==this.selected).reverse();
+    if(this.selected)routes.push(this.selected);
+    for(const route of routes){
+      const geometry=map.contextRoutes?.routes.find(r=>r.id===route.route_id)
+        ||this.geometry?.find(r=>r.id===route.route_id);
+      if(!geometry)continue;
+      if(!this.pathCache.has(geometry)){
+        this.pathCache.set(geometry,map.path({type:'MultiLineString',coordinates:geometry.paths}));
+      }
+      const highlighted=route===this.selected;
+      const attrs={d:this.pathCache.get(geometry),fill:'none','vector-effect':'non-scaling-stroke',
+        'stroke-linejoin':'round','stroke-linecap':'round'};
+      if(highlighted)map.el('path',{...attrs,stroke:'white','stroke-width':8},layer);
+      map.el('path',{...attrs,class:highlighted?'nearby-line nearby-highlight':'nearby-line',
+        'data-route-id':route.route_id,stroke:nearbyColor(route.distance),
+        'stroke-width':highlighted?5:3,opacity:highlighted?1:this.selected?0.18:0.82},layer);
+    }
+  }
   draw(unit){
     const map=this.map,layer=map.originLayer;
     const [ox,oy]=map.xy([map.origin.x,map.origin.y]);
-    if(this.held||this.pinned||(this.active&&this.picker.root.open)){
+    if(this.held||this.pinned||this.listVisible){
       const area=map.el('circle',{class:'nearby-search-area',cx:ox,cy:oy,r:this.projectedRadius(),
         fill:'#167bd5','fill-opacity':.12,stroke:'#167bd5','stroke-opacity':.55,
         'vector-effect':'non-scaling-stroke'},layer);
@@ -566,17 +622,9 @@ class NearbyMap {
         this.animateRadius=false;
         map.el('animate',{attributeName:'r',from:0,to:this.projectedRadius(),dur:'0.25s',begin:'indefinite'},area).beginElement();
       }
+      this.drawRouteLines(layer);
     }
     // Lay out labels in screen pixels, independent of the route's map scale.
-    const geometry=this.map.contextRoutes?.routes.find(r=>r.id===this.selected?.route_id)
-      ||this.geometry?.find(r=>r.id===this.selected?.route_id);
-    if(geometry){
-      const d=map.path({type:'MultiLineString',coordinates:geometry.paths});
-      for(const [width,color] of [[8,'white'],[5,'#145594']]){
-        map.el('path',{class:'nearby-highlight',d,fill:'none',stroke:color,'stroke-width':width,
-          'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'},layer);
-      }
-    }
     const root=map.el('g',{transform:'translate('+ox+' '+oy+') scale('+unit+')'},layer);
     const lines=map.el('g',{},root),dots=map.el('g',{},root),labels=map.el('g',{},root);
     const target=map.el('g',{class:'location-target',role:'button',tabindex:0,'pointer-events':'all',
@@ -602,17 +650,17 @@ class NearbyMap {
     const menuRight=this.menu.getBoundingClientRect().right;
     const stops=new Map();
     const choices=this.selected?[this.selected]:this.routes;
-    for(const {stop} of choices){
+    for(const {stop,distance} of choices){
       if(stops.has(stop.id))continue;
       const point=originPoint(stop.lat,stop.lon);
       const [sx,sy]=map.xy([point.x,point.y]);
       const x=(sx-ox)/unit,y=(sy-oy)/unit;
       stops.set(stop.id,[x,y]);
       occupied.push([x,y,12,12]);
-      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:this.selected?10:5,fill:this.selected?'#ffd15b':'#fff',stroke:'#145594','stroke-width':2},dots);
+      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:this.selected?10:5,fill:this.selected?'#ffd15b':'#fff',stroke:nearbyColor(distance),'stroke-width':2},dots);
     }
     for(const route of choices){
-      const {stop}=route,[x,y]=stops.get(stop.id);
+      const {stop}=route,[x,y]=stops.get(stop.id),color=nearbyColor(route.distance);
       const name=route.name||route.route_id;
       const label=name.length>15?name.slice(0,14)+'…':name;
       const width=Math.max(40,label.length*8+16),side=width/2+16;
@@ -622,9 +670,9 @@ class NearbyMap {
         if(px-width/2<left+menuRight||px+width/2>left+innerWidth||py-16<top||py+16>top+innerHeight)continue;
         if(occupied.some(([a,b,w,h])=>Math.abs(px-a)<(width+w)/2+4&&Math.abs(py-b)<20+h/2))continue;
         occupied.push([px,py,width,32]);
-        map.el('line',{x1:x,y1:y,x2:px,y2:py,stroke:'#145594','stroke-width':2},lines);
-        const button=map.el('g',{class:'nearby-route',transform:'translate('+px+' '+py+')','data-stop':stop.id},labels);
-        map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:'#145594',stroke:'white','stroke-width':2},button);
+        map.el('line',{x1:x,y1:y,x2:px,y2:py,stroke:color,'stroke-width':2},lines);
+        const button=map.el('g',{class:'nearby-route',transform:'translate('+px+' '+py+')','data-stop':stop.id,'data-route-id':route.route_id},labels);
+        map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:color,stroke:'white','stroke-width':2},button);
         map.el('text',{'text-anchor':'middle',y:5,fill:'white','font-size':13,'font-weight':650},button).textContent=label;
         break;
       }
