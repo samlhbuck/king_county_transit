@@ -234,8 +234,10 @@ class NearbyMap {
       picker.root.open=true;
       picker.summary.focus({preventScroll:true});
     };
+    let pointerId=null;
     const release=()=>{
       if(!this.held)return;
+      pointerId=null;
       this.held=false;
       this.map.drawPoints();
     };
@@ -250,12 +252,18 @@ class NearbyMap {
     };
     this.button.onpointerdown=e=>{
       if(!e.isPrimary||e.button!==0)return;
-      this.button.setPointerCapture(e.pointerId);
+      pointerId=e.pointerId;
+      this.button.setPointerCapture(pointerId);
       press();
     };
-    for(const event of ['pointerup','pointercancel','lostpointercapture','blur','keyup']){
-      this.button.addEventListener(event,release);
+    // Mouse capture can outlive button focus. Only keyboard holds end on blur.
+    for(const event of ['pointerup','pointercancel','lostpointercapture']){
+      this.button.addEventListener(event,e=>{if(e.pointerId===pointerId)release();});
     }
+    this.button.addEventListener('blur',()=>{if(pointerId===null)release();});
+    this.button.addEventListener('keyup',e=>{
+      if(pointerId===null&&(e.key===' '||e.key==='Enter'))release();
+    });
     window.addEventListener('blur',release);
     this.button.onkeydown=e=>{
       if(e.key!==' '&&e.key!=='Enter')return;

@@ -43,6 +43,24 @@ const secondRoute = process.env.ELEVATION_TEST_ROUTE || '23_100340';
     await send('Page.navigate',{url:(process.env.APP_URL||'http://127.0.0.1:8018')+'/?offline=1'});
     for(let i=0;i<300;i++){if(await evaluate(`!!document.querySelector('#dashboard:not([hidden]) .stop-marker')`))break;await sleep(100);}
     await evaluate(`(()=>{const original=RouteMap.prototype.setView;RouteMap.prototype.setView=function(){window.testMap=this;return original.call(this);};document.getElementById('zoom-out').click();})()`);
+    if(!mobile){
+      const pinch=await evaluate(`(()=>{
+        const m=testMap,anchor={clientX:730,clientY:370},start=m.mouse(anchor),width=m.view[2];
+        const gesture=(type,scale)=>m.node.dispatchEvent(Object.assign(new Event(type,{cancelable:true}),anchor,{scale}));
+        gesture('gesturestart',1);
+        gesture('gesturechange',1.25);
+        gesture('gesturechange',1.5);
+        const zoom=width/m.view[2],end=m.mouse(anchor);
+        gesture('gesturechange',1);
+        gesture('gestureend',1);
+        const restored=m.view[2];
+        m.node.dispatchEvent(new WheelEvent('wheel',{...anchor,cancelable:true,ctrlKey:true,deltaY:-3}));
+        return {zoom,drift:Math.hypot(end.x-start.x,end.y-start.y),restored:restored/width,wheel:restored/m.view[2]};
+      })()`);
+      assert.ok(Math.abs(pinch.zoom-1.5)<1e-5&&pinch.drift<.001,'WebKit pinch preserves cursor anchor');
+      assert.ok(Math.abs(pinch.restored-1)<1e-5,'pinch back restores scale');
+      assert.ok(pinch.wheel>1&&pinch.wheel<1.1,'small control-wheel pinch gives a small zoom');
+    }
     for(const route of ['40_100479','40_2LINE','23_102638']){
       await evaluate(`document.getElementById('route').value='${route}';document.getElementById('route').dispatchEvent(new Event('change'))`);
       for(let i=0;i<600;i++){if(await evaluate(`testMap.data.routeId==='${route}'&&!document.body.classList.contains('route-loading')`))break;await sleep(100);}

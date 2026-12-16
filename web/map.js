@@ -130,7 +130,15 @@ if (typeof window !== 'undefined') window.RouteMap = class {
     node.addEventListener('pointerdown',manual);node.addEventListener('wheel',manual,{passive:true});node.addEventListener('touchstart',manual,{passive:true});
     node.addEventListener('click',e=>{if(!this.didPan&&!e.target.closest('.project-marker'))document.getElementById('project-floating-card')?.remove();},true);
 
-    node.addEventListener('wheel', e => {e.preventDefault(); const p=this.mouse(e); this.zoom(e.deltaY>0?1.2:1/1.2,p.x,p.y);}, {passive:false});
+    let gestureScale=null;
+    node.addEventListener('wheel',e=>{
+      e.preventDefault();
+      if(!e.deltaY||gestureScale!==null)return;
+      const p=this.mouse(e);
+      // Chromium sends trackpad pinches as small control-wheel deltas.
+      const factor=e.ctrlKey?Math.exp(Math.max(-1,Math.min(1,e.deltaY/100))):(e.deltaY>0?1.2:1/1.2);
+      this.zoom(factor,p.x,p.y);
+    },{passive:false});
     node.addEventListener('pointerdown', e => {
       if(e.pointerType==='touch')return;
       this.didPan=false;
@@ -173,7 +181,25 @@ if (typeof window !== 'undefined') window.RouteMap = class {
       if(e.touches.length<2)touchPair=null;
       singleTouch=e.touches.length===1?{clientX:e.touches[0].clientX,clientY:e.touches[0].clientY}:null;
     });
-    for(const event of ['gesturestart','gesturechange','gestureend'])node.addEventListener(event,e=>e.preventDefault(),{passive:false});
+    // WebKit reports cumulative scale. Touchscreens already zoom via touchPair.
+    node.addEventListener('gesturestart',e=>{
+      e.preventDefault();
+      gestureScale=touchPair?null:1;
+    },{passive:false});
+    node.addEventListener('gesturechange',e=>{
+      e.preventDefault();
+      if(touchPair){gestureScale=null;return;}
+      if(gestureScale===null||!Number.isFinite(e.scale)||e.scale<=0)return;
+      const factor=gestureScale/e.scale;
+      gestureScale=e.scale;
+      if(factor===1)return;
+      if(Number.isFinite(e.clientX)&&Number.isFinite(e.clientY)){
+        const p=this.mouse(e);
+        this.zoom(factor,p.x,p.y);
+      }else this.zoom(factor);
+    },{passive:false});
+    node.addEventListener('gestureend',e=>{e.preventDefault();gestureScale=null;},{passive:false});
+    window.addEventListener('blur',()=>{gestureScale=null;});
     node.addEventListener('click',e=>{if(this.didPan){e.preventDefault();e.stopImmediatePropagation();}},true);
     const nearRoute=e=>{
       if(this.pickingOrigin||this.didPan||e.target.closest('[role=button]'))return false;
