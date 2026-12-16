@@ -63,8 +63,12 @@ def main():
             self.send_header("Content-Type", content_type + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                # The browser stopped reading. A second response cannot reach it.
+                self.close_connection = True
 
         def error(self, message, status=400):
             self.send_body(json.dumps({"error": message}).encode(), status=status)
