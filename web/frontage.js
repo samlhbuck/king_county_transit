@@ -182,6 +182,7 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     const profile=this.profile;this.map.setProfilePath(profile);
     this.opposite=opposingProfile(profile,this.profiles);
     this.reverseButton.hidden=!this.opposite;
+    this.reverseButton.classList.remove('suggest-reverse');
     this.rideButton.hidden=!profile;
     const oppositeTicks=document.getElementById('frontage-opposite-stops');
     oppositeTicks.replaceChildren();
@@ -296,7 +297,10 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     this.position=point;this.indexStop=nearest;
     this.slider.value=Math.round(fraction*1000);
     const text=`${(point.distance/5280).toFixed(2)} mi${nearest?` · nearest route stop: ${nearest.name}`:''} · Upper zoning: ${sample.left} · Lower zoning: ${sample.right}`;
-    this.slider.setAttribute('aria-valuetext',text);
+    // Give touch drags the last 1% of the track. Never prompt on a handoff.
+    const suggest=!!this.opposite && this.scrubbing && follow && fraction>=.99;
+    this.reverseButton.classList.toggle('suggest-reverse',suggest);
+    this.slider.setAttribute('aria-valuetext',suggest?text+' · Use Reverse to explore the other direction.':text);
     document.getElementById('frontage-readout').textContent=text;
     document.getElementById('frontage-cursor').style.left=`${fraction*100}%`;
     document.getElementById('frontage-nearest').textContent=nearest?.name || '';

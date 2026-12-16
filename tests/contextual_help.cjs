@@ -57,7 +57,25 @@ let socket;
       ];
     })()`);
     assert.deepEqual(opening,['Occidental Mall','Occidental Mall','0',true,true,mobile?[]:[2,2]]);
-    await evaluate(`document.querySelectorAll('.frontage-stop')[3].click()`);
+    const cue=await evaluate(`(()=>{
+      const slider=document.getElementById('frontage-position');
+      const reverse=document.getElementById('frontage-reverse');
+      const path=document.getElementById('frontage-path');
+      const initial=path.value;
+      const move=value=>{
+        slider.value=value;
+        slider.dispatchEvent(new Event('input'));
+        slider.dispatchEvent(new Event('change'));
+        return reverse.classList.contains('suggest-reverse');
+      };
+      const states=[move(950),move(1000),move(500),move(995)];
+      const animation=getComputedStyle(reverse).animationName;
+      const preserved=initial===path.value;
+      reverse.click();
+      return [states,animation,preserved,path.value!==initial,!reverse.classList.contains('suggest-reverse')];
+    })()`);
+    assert.deepEqual(cue,[[false,true,false,true],mobile?'none':'reverse-pulse',true,true,true]);
+    await evaluate(`document.getElementById('frontage-reverse').click();document.querySelectorAll('.frontage-stop')[3].click()`);
     const selected=await evaluate(`document.getElementById('stop').value`);
     assert.ok(selected);
     assert.ok(await evaluate(`!document.querySelector('.route-start')&&document.querySelector('.selected-stop-ring').parentElement.dataset.stopId===document.getElementById('stop').value`));

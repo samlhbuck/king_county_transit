@@ -475,3 +475,12 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 #boarding-pair button::before{content:'';flex:none;width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 0 0 2px #dd9b13}
 #boarding-pair button[aria-pressed=true]{background:#fff8e8;color:#153b32;border-color:#c98d16;font-weight:650}
 #boarding-pair button[aria-pressed=true]::before{background:#b53663;border:2px solid white}
+
+#frontage-reverse.suggest-reverse{background:#fff5d9;border-color:#bc810d;color:#684500}
+@media(prefers-reduced-motion:no-preference){
+  #frontage-reverse.suggest-reverse{animation:reverse-pulse 1.15s ease-out 2}
+}
+@keyframes reverse-pulse{
+  from{box-shadow:0 0 0 1px #e7a519aa}
+  to{box-shadow:0 0 0 8px #e7a51900}
+}
