@@ -39,16 +39,16 @@ let socket;
   let ready=false;
   for(let i=0;i<300;i++){ready=await evaluate(`!!document.querySelector('#dashboard:not([hidden]) .stop-marker')`);if(ready)break;await sleep(100);}
   assert.ok(ready,'app loaded');
-  for(const mode of ['details','nearby']){
-    await evaluate(`document.getElementById('mobile-${mode}').click()`);
-    assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),'no horizontal page overflow');
-    assert.ok(await evaluate(`document.getElementById('map').getBoundingClientRect().height>150`),'map visible');
-    assert.ok(await evaluate(`document.querySelector('.map-wrap #show-zoning')!==null`),'zoning on map');
-  }
+  // Nearby routes now live in the route picker. Open the info card once.
   await evaluate(`document.getElementById('mobile-details').click()`);
-
+  assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),'no horizontal page overflow');
+  assert.ok(await evaluate(`document.getElementById('map').getBoundingClientRect().height>150`),'map visible');
+  assert.ok(await evaluate(`document.querySelector('.map-wrap #show-zoning')!==null`),'zoning on map');
+  assert.ok(await evaluate(`document.getElementById('departure-lens').offsetHeight>0`),'departures visible');
+  assert.equal(await evaluate(`document.querySelector('.summary-body').offsetHeight`),0,'development hidden');
   assert.ok(await evaluate(`document.getElementById('mobile-detail-panel').getBoundingClientRect().height>100`),'info card has visible content');
   assert.ok(await evaluate(`getComputedStyle(document.getElementById('mobile-detail-body')).display!=='none'`),'card body visible');
+  await evaluate(`document.getElementById('mobile-close-details').click()`);
   const before=await evaluate(`document.querySelector('.map-zoning-toggle').getBoundingClientRect().top`);
   await evaluate(`document.getElementById('mobile-strip-toggle').click()`);
   assert.ok(await evaluate(`document.querySelector('.map-zoning-toggle').getBoundingClientRect().top`)>before,'zoning control moves down');

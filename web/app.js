@@ -169,11 +169,11 @@ if (typeof document !== 'undefined') {
     document.dispatchEvent(new CustomEvent('route-stop-inspect',{detail:{map:routeMap,stop,preserveView:true}}));
     if(!mobileRides.media.matches){
       mobileRides.setMode('details');
-      const panel=document.querySelector('.workspace > aside');
-      panel.id='stop-details';panel.tabIndex=-1;panel.focus({preventScroll:true});
-      panel.scrollIntoView({block:'start'});
+      const panel=$('route-summary');
+      panel.tabIndex=-1;panel.focus({preventScroll:true});
+      mobileRides.desktopPanel.scrollTop=0;
     }
-    $('open-guide').setAttribute('aria-controls',mobileRides.media.matches?'mobile-detail-panel':'stop-details');
+    $('open-guide').setAttribute('aria-controls',mobileRides.media.matches?'mobile-detail-panel':'route-summary');
     $('open-guide').setAttribute('aria-expanded','true');
   }
   function updateGuide(){
@@ -185,7 +185,6 @@ if (typeof document !== 'undefined') {
       const source=el('a','Service began '+history.service_start_date);source.href=history.source_url;source.target='_blank';source.rel='noopener noreferrer';
       $('guide-route').append(document.createTextNode(' · '),source);
     }
-    $('guide-dates').textContent=`Permit issue dates shown: ${$('start').value} through ${$('end').value}. Issued does not mean completed, or caused by transit.`;
     const sources=(data.zoning?.sources||[]).filter(s=>s.available);
     $('guide-zoning').textContent=sources.map(s=>`${s.name}: ${s.effectiveDate?'effective '+s.effectiveDate.slice(0,10):'effective date unavailable'}${s.retrievedAt?', retrieved '+s.retrievedAt.slice(0,10):''}`).join(' · ');
     $('guide-zoning').hidden=!sources.length;
@@ -273,7 +272,7 @@ if (typeof document !== 'undefined') {
   function fit() { routeMap.fit(); }
   new window.FeedbackForm(()=>{
     const stop=data?.stops.find(s=>s.id===selected);
-    const context={routeId:data?.routeId||'',routeName:routeLabel(),lens:frontageLens.elevation.mode==='elevation'?'Elevation':$('show-zoning').checked?'Current zoning':'Development'};
+    const context={routeId:data?.routeId||'',routeName:routeLabel(),lens:frontageLens.elevation.mode==='elevation'?'Elevation':$('show-zoning').checked?'Current zoning':'Route'};
     if(stop){context.stopId=stop.id;context.stopName=stop.name;}
     return Object.fromEntries(Object.entries(context).map(([key,value])=>[key,String(value).slice(0,200)]));
   });
@@ -463,12 +462,7 @@ if (typeof document !== 'undefined') {
   function render() {
     if (!data) return;
     updateGuide();
-    const start = $('start').value, end = $('end').value;
-    const valid = start && end && start <= end;
-    $('date-error').textContent = valid ? '' : 'Choose both dates, with the start on or before the end.';
-    $('dashboard').hidden = !valid;
-    if (!valid) return;
-    $('date-coverage').textContent = data.maxDate && end > data.maxDate ? `Latest cached qualifying permit in this corridor: ${data.maxDate}. The selected range extends beyond that date; recent data may be incomplete.` : '';
+    $('dashboard').hidden=false;
     const direction = $('direction').value;
     frontageLens.syncDirection(direction);
     const orderedIds = (data.directions || []).find(d=>d.id === direction)?.stopOrder;
@@ -481,6 +475,68 @@ if (typeof document !== 'undefined') {
     $('first-stop').disabled=!orderedStops.length||stopIndex===0;
     $('last-stop').disabled=!orderedStops.length||stopIndex===orderedStops.length-1;
     $('next-stop').disabled=!orderedStops.length || stopIndex===orderedStops.length-1;
+    const stop = data.stops.find(s => s.id === selected);
+    if (stop) { lastSummaryStop=stop.id; lastSummaryRoute=data.routeId; }
+    const remembered=lastSummaryRoute===data.routeId && orderedStops.find(s=>s.id===lastSummaryStop);
+    $('summary-title').textContent=stop ? stop.name : 'Full route';
+    $('summary-stop').disabled=!remembered;
+    $('summary-stop').textContent=remembered ? remembered.name : 'Selected stop';
+    $('summary-stop').setAttribute('aria-pressed',String(!!stop));
+    $('summary-route').setAttribute('aria-pressed',String(!stop));
+    if (departureStop !== `${data.routeId}:${selected}`) {
+      departureStop = '';
+      $('departures').replaceChildren();
+      $('departure-note').textContent = stop ? 'Check this route’s next departure and other routes at this stop.' : 'Select a stop to check departures.';
+    }
+    $('load-departures').disabled = !stop;
+    $('selection-title').textContent = stop ? stop.name : 'All stops';
+    $('selection-title').title = stop?.fullName || '';
+    $('stop-full-name').textContent = stop?.fullName || '';
+    $('map-route-title').textContent = routeLabel();
+    $('active-route-description-label').textContent = 'About '+routeLabel();
+    $('active-route-description-text').textContent = routeDescription(catalog.find(r=>r.route_id===data.routeId));
+    $('continuation-note').hidden=data.routeId!=='1_100223';
+    $('continuation-note').textContent=data.routeId==='1_100223'?'Includes Route 44 stops to Ballard.':'';
+    $('map-direction').textContent = $('direction').selectedOptions[0]?.textContent || '';
+    $('back-route').hidden = !navigation.length;
+    $('back-route').textContent = navigation.length ? 'Back to '+navigation.at(-1).label : '';
+    // Keep transit independent of the retired development dashboard (items 30/33).
+    routeMap.update([],selected,{
+      direction,boardingId:selectedBoardingId,topStops:[],projects:false,catchments:false,
+      geography:$('show-geography').checked,basemapStyle:$('basemap-style').value,
+      zoning:$('show-zoning').checked
+    });
+    frontageLens.highlightStop(stop,selectedBoardingId);
+    $('focus-stop').disabled = !selected;
+    $('map-all-stops').disabled=!selected;
+    if(!selected)$('map-all-stops').checked=true;
+    $('map-all-stops').setAttribute('aria-label','Show all route permits instead of stop-area permits');
+    $('transfers').replaceChildren();
+    $('transfer-note').textContent = '';
+    const connections=new Map();
+    for(const source of stop ? [stop] : orderedStops){
+      for(const connection of data.transfers?.stops[source.id] || []){
+        if(!connections.has(connection.routeId))connections.set(connection.routeId,{...connection,source});
+      }
+    }
+    $('desktop-transfers').textContent='Transfers · '+connections.size;
+    $('desktop-transfers').disabled=!connections.size;
+    for(const connection of connections.values()){
+      const button=el('button',connection.name,'connection-route');
+      // This render runs before load() clears busy. connect() guards in-flight loads.
+      button.disabled=!catalog.some(r=>r.route_id===connection.routeId);
+      button.dataset.routeId=connection.routeId;
+      button.setAttribute('aria-label',`Explore ${connection.name}`);
+      button.title=`${connection.source.name} · ${connection.sameStop?'Same boarding stop':connection.distanceFeet+' ft straight-line; walking access unverified'}`;
+      button.addEventListener('click',()=>connect(connection.routeId,connection.source));
+      $('transfers').append(button);
+    }
+    if(!connections.size)$('transfer-note').textContent='No connections found in cached data.';
+  }
+
+  // Retain the previous analysis for a future, separately designed lens.
+  function renderDevelopment(stop,orderedStops,direction){
+    const start=$('start').value,end=$('end').value;
     const scope = rows => filterDevelopment(inPeriod(rows, start, end), $('project-status').value, $('work-type').value).filter(p => matchesStop(p, '', direction));
     const projects = scope(data.projects);
     const permits = scope(data.permits);
@@ -495,31 +551,6 @@ if (typeof document !== 'undefined') {
     if(!developmentAvailable)$('stop-summary').prepend(el('p','Development data unavailable · No cached Seattle permit records for this area.','development-unavailable'));
     else if(chosenProjects.length && chosenProjects.every(p=>p.EstProjectCostNumeric==null)){const card=$('stop-summary').lastElementChild;card.querySelector('strong').textContent='—';card.title='Estimated construction value unavailable';}
     $('period').textContent = `${start} — ${end} · issue dates`;
-    const stop = data.stops.find(s => s.id === selected);
-    if (stop) { lastSummaryStop=stop.id; lastSummaryRoute=data.routeId; }
-    const remembered=lastSummaryRoute===data.routeId && orderedStops.find(s=>s.id===lastSummaryStop);
-    $('summary-title').textContent=stop ? stop.name : 'Full route';
-    $('summary-stop').disabled=!remembered;
-    $('summary-stop').textContent=remembered ? remembered.name : 'Selected stop';
-    $('summary-stop').setAttribute('aria-pressed',String(!!stop));
-    $('summary-route').setAttribute('aria-pressed',String(!stop));
-    if (departureStop !== `${data.routeId}:${selected}`) {
-      departureStop = '';
-      $('departures').replaceChildren();
-      $('departure-note').textContent = stop ? 'Check this route’s next departure and other routes at this stop.' : 'Select a stop to check departures.';
-    }
-    $('load-departures').disabled = !stop || busy;
-    $('selection-title').textContent = stop ? stop.name : 'All stops';
-    $('selection-title').title = stop?.fullName || '';
-    $('stop-full-name').textContent = stop?.fullName || '';
-    $('map-route-title').textContent = routeLabel();
-    $('active-route-description-label').textContent = 'About '+routeLabel();
-    $('active-route-description-text').textContent = routeDescription(catalog.find(r=>r.route_id===data.routeId));
-    $('continuation-note').hidden=data.routeId!=='1_100223';
-    $('continuation-note').textContent=data.routeId==='1_100223'?'Includes Route 44 stops and development to Ballard.':'';
-    $('map-direction').textContent = $('direction').selectedOptions[0]?.textContent || '';
-    $('back-route').hidden = !navigation.length;
-    $('back-route').textContent = navigation.length ? 'Back to '+navigation.at(-1).label : '';
     $('projects-title').textContent = stop ? `Projects near ${stop.name}` : 'Development projects';
     $('project-count').textContent = `${number.format(chosenProjects.length)} projects`;
     const metric = $('metric').value;
@@ -557,11 +588,6 @@ if (typeof document !== 'undefined') {
     const mapProjects=projects;
     routeMap.update(mapProjects, selected, {direction, boardingId:selectedBoardingId, selectedProject, topStops:topStops(rows,metric,$('housing-sort').value), permitCounts: Object.fromEntries(rows.map(row => [row.id, row.summary.permits])), projects: $('show-projects').checked, catchments: $('show-catchments').checked, allRoutePermits: $('map-all-stops').checked, geography: $('show-geography').checked, basemapStyle: $('basemap-style').value, size: $('project-size').value, zoning: $('show-zoning').checked});
     $('comparison-note').textContent = `Gold rings mark the highest ${metric==='housing' ? labels[$('housing-sort').value] : labels[metric]} totals among stops in the selected direction(s); ties included. Filters change the totals. Point colors show suggested use; size shows the selected development measure. No rings when all totals are zero or negative.`;
-    frontageLens.highlightStop(stop,selectedBoardingId);
-    $('focus-stop').disabled = !selected;
-    $('map-all-stops').disabled=!selected;
-    if(!selected)$('map-all-stops').checked=true;
-    $('map-all-stops').setAttribute('aria-label','Show all route permits instead of stop-area permits');
     $('zoning-summary').replaceChildren();
     renderZoningPie(null,chosenProjects,chosenPermits,developmentAvailable);
     if (data.zoning) {
@@ -575,28 +601,6 @@ if (typeof document !== 'undefined') {
 
     const choice=id=>$(id).selectedOptions[0]?.textContent || '';
     $('active-context').textContent = `Permits since ${start}${end!==seattleToday() ? ' · through '+end : ''}${choice('work-type')!=='All work' ? ' · '+choice('work-type') : ''} · ${choice('project-status')}`;
-    $('transfers').replaceChildren();
-    $('transfer-note').textContent = '';
-    const connections=new Map();
-    for(const source of stop ? [stop] : orderedStops){
-      for(const connection of data.transfers?.stops[source.id] || []){
-        if(!connections.has(connection.routeId))connections.set(connection.routeId,{...connection,source});
-      }
-    }
-    $('desktop-transfers').textContent='Transfers · '+connections.size;
-    $('desktop-transfers').disabled=!connections.size;
-    for(const connection of connections.values()){
-      const button=el('button',connection.name,'connection-route');
-      // This render runs before load() clears busy. connect() guards in-flight loads.
-      button.disabled=!catalog.some(r=>r.route_id===connection.routeId);
-      button.dataset.routeId=connection.routeId;
-      button.setAttribute('aria-label',`Explore ${connection.name}`);
-      button.title=`${connection.source.name} · ${connection.sameStop?'Same boarding stop':connection.distanceFeet+' ft straight-line; walking access unverified'}`;
-      button.addEventListener('click',()=>connect(connection.routeId,connection.source));
-      $('transfers').append(button);
-    }
-    if(!connections.size)$('transfer-note').textContent='No connections found in cached data.';
-
     $('project-rows').replaceChildren();
     const sorted = [...chosenProjects].sort((a, b) => b.IssuedDate.localeCompare(a.IssuedDate));
     for (const p of sorted) {
@@ -628,7 +632,7 @@ if (typeof document !== 'undefined') {
     busy = true; document.body.classList.add('route-loading'); $('refresh').disabled = true; $('route').disabled = true;
     $('status').className = '';
     const loadingName=catalog.find(r=>r.route_id===$('route').value)?.name || 'route';
-    $('status').textContent = refresh ? 'Updating source data… This can take a few minutes.' : `Loading ${loadingName}… Preparing the map and development stats.`;
+    $('status').textContent = refresh ? 'Updating source data… This can take a few minutes.' : `Loading ${loadingName}… Preparing the map.`;
     const loadingReminder=setTimeout(()=>{if(busy)$('status').textContent=refresh?'Still updating source data… Large downloads can take a few minutes.':`Still loading ${loadingName}… The route analysis is taking a little longer.`;},10000);
     const route = $('route').value || '23_102638';
     const oldScale=routeMap.scale;
@@ -659,7 +663,7 @@ if (typeof document !== 'undefined') {
       document.querySelector('.route-name').replaceChildren(document.createTextNode(name), el('small', `${data.stops.length} physical stops · ⅓-mile corridor`));
       $('map').setAttribute('aria-label', `Interactive ${name} route map: select a stop`);
       $('direction').replaceChildren(new Option('Both / all directions', ''), ...(data.directions || []).map(d => new Option(d.name, d.id)));
-      $('direction-note').textContent = data.directionNote + ' Each project counts once per selected stop and once in route totals. Stop totals can overlap across directions.';
+      $('direction-note').textContent = data.directionNote;
       $('stop').replaceChildren(new Option('All stops', ''), ...data.stops.map(s => new Option(s.name, s.id)));
       $('life-preset').disabled = !data.routeHistory;
       $('life-preset').title = data.routeHistory ? 'Since first passenger service' : 'Opening date is not yet known for this route';
@@ -668,7 +672,7 @@ if (typeof document !== 'undefined') {
         const history = data.routeHistory;
         const link = el('a', 'Source'); link.href = history.source_url; link.target = '_blank'; link.rel = 'noopener noreferrer';
         $('route-history').append(document.createTextNode(`Service began ${history.service_start_date}. `), link, document.createTextNode(` · ${history.note}`));
-      } else $('route-history').textContent = 'Service opening date not yet known. Life of route is unavailable; use other presets or custom dates.';
+      } else $('route-history').textContent = 'Service opening date not yet known.';
       if (changed) {
         $('active-route-description').open=false;
         [$('start').value, $('end').value] = presetRange(data.defaultPreset, data);
@@ -696,7 +700,7 @@ if (typeof document !== 'undefined') {
       }
       else if (transition?.origin && selected) routeMap.focusStop(selected);
       document.dispatchEvent(new CustomEvent('route-loaded',{detail:{routeId:data.routeId}}));
-      $('status').textContent = `${refresh ? 'Data refreshed. ' : ''}${data.stops.length} physical stops · ${number.format(data.projects.length)} projects across all cached dates. Choose dates to explore.`;
+      $('status').textContent = `${refresh ? 'Data refreshed. ' : ''}${data.stops.length} physical stops.`;
     } catch (error) {
       $('status').className = 'error';
       $('status').textContent = `${error.message}${data ? ' The previous route remains displayed.' : ''}`;
@@ -739,7 +743,7 @@ if (typeof document !== 'undefined') {
     const index=options.findIndex(o=>o.value===selected), next=index+delta;
     if(next>=0 && next<options.length){
       selectStop(options[next].value);
-      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)$('stop-summary').animate([{opacity:.4,transform:`translateX(${delta*10}px)`},{opacity:1,transform:'translateX(0)'}],{duration:160,easing:'ease-out'});
+      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)$('summary-stop').animate([{opacity:.4,transform:`translateX(${delta*10}px)`},{opacity:1,transform:'translateX(0)'}],{duration:160,easing:'ease-out'});
     }
   }
   for(const [id,last] of [['first-stop',false],['last-stop',true]])$(id).addEventListener('click',()=>{const stops=Array.from($('stop').options).filter(o=>o.value);const target=last?stops.at(-1):stops[0];if(target)selectStop(target.value);});
@@ -747,13 +751,13 @@ if (typeof document !== 'undefined') {
   $('next-stop').addEventListener('click',()=>stepStop(1));
   $('comparison-measure').addEventListener('change',render);
   let swipeStart=null;
-  $('stop-summary').addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')swipeStart={x:e.clientX,y:e.clientY};});
-  $('stop-summary').addEventListener('pointerup',e=>{
+  $('summary-stop').addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')swipeStart={x:e.clientX,y:e.clientY};});
+  $('summary-stop').addEventListener('pointerup',e=>{
     if(!swipeStart)return;
     const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
     if(Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.5)stepStop(dx<0?1:-1);
   });
-  $('stop-summary').addEventListener('pointercancel',()=>swipeStart=null);
+  $('summary-stop').addEventListener('pointercancel',()=>swipeStart=null);
   $('summary-route').addEventListener('click',()=>selectStop(''));
   $('summary-stop').addEventListener('click',()=>selectStop(lastSummaryStop));
   $('map-all-stops').addEventListener('change',render);

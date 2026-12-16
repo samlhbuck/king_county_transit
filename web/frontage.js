@@ -152,7 +152,7 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     const sources=data.zoning?.sources || [];
     const loaded=sources.filter(s=>s.available).map(s=>s.name);
     const missing=sources.filter(s=>!s.available).map(s=>s.name);
-    document.getElementById('zoning-coverage').textContent=`Zoning caches: ${loaded.join(', ') || 'none'}. ${missing.length?'Not loaded: '+missing.join(', ')+'. ':''}Other jurisdictions are unavailable. Unmapped samples remain unknown. Permit coverage is still Seattle only.`;
+    document.getElementById('zoning-coverage').textContent=`Zoning caches: ${loaded.join(', ') || 'none'}. ${missing.length?'Not loaded: '+missing.join(', ')+'. ':''}Other jurisdictions are unavailable. Unmapped samples remain unknown.`;
     const links=document.getElementById('zoning-sources');links.replaceChildren();
     for(const source of sources.filter(s=>s.available)){
       const link=document.createElement('a');link.href=source.source;link.target='_blank';link.rel='noopener noreferrer';

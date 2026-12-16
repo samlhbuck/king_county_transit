@@ -55,17 +55,9 @@ let socket;
   assert.equal(await evaluate(`document.getElementById('previous-stop').disabled`),true);
   await evaluate(`document.getElementById('next-stop').click();document.getElementById('previous-stop').click()`);
   assert.equal(await evaluate(`document.getElementById('stop').value`),firstStop);
-  await evaluate(`document.getElementById('stop-summary').dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',clientX:200,clientY:100}));document.getElementById('stop-summary').dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',clientX:100,clientY:100}))`);
+  await evaluate(`document.getElementById('summary-stop').dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',clientX:200,clientY:100}));document.getElementById('summary-stop').dispatchEvent(new PointerEvent('pointerup',{pointerType:'touch',clientX:100,clientY:100}))`);
   assert.notEqual(await evaluate(`document.getElementById('stop').value`),firstStop);
   await evaluate(`document.getElementById('summary-route').click()`);
-  const permitShares=await evaluate(`document.getElementById('zoning-pie-key').textContent`);
-  await evaluate(`document.getElementById('comparison-measure').value='added';document.getElementById('comparison-measure').dispatchEvent(new Event('change'))`);
-  assert.notEqual(await evaluate(`document.getElementById('zoning-pie-key').textContent`),permitShares);
-  assert.ok(await evaluate(`document.querySelector('#zoning-pie .comparison-inner').style.background.includes('conic-gradient')`));
-  await evaluate(`document.querySelector('.summary-zoning').open=true;document.getElementById('route-summary').scrollIntoView({block:'start'})`);
-  const wheelShot=await send('Page.captureScreenshot',{format:'png'});
-  fs.writeFileSync('/tmp/route-comparison-wheel.png',Buffer.from(wheelShot.data,'base64'));
-  await evaluate(`document.querySelector('.summary-zoning').open=false;document.getElementById('comparison-measure').value='permits';document.getElementById('comparison-measure').dispatchEvent(new Event('change'))`);
   assert.equal(await evaluate(`new Set(Array.from(document.querySelectorAll('.stop-marker'),node=>node.dataset.stopId)).size`), 10);
   assert.ok(await evaluate(`document.querySelectorAll('#frontage-path option').length>=2`));
   assert.ok(await evaluate(`document.querySelectorAll('#frontage-left span').length>0`));
@@ -105,48 +97,49 @@ let socket;
   assert.match(await evaluate(`document.getElementById('origin-status').textContent`),/Origin cleared/);
   assert.equal(await evaluate(`document.querySelectorAll('.origin-results-row').length`),0);
 
-  assert.ok(await evaluate(`document.querySelectorAll('.project-marker').length>0`));
+  async function assertTransitDetails(){
+    const state=await evaluate(`(()=>{
+      const visible=id=>!!document.getElementById(id).getClientRects().length;
+      return {
+        transit:['summary-stop','load-departures'].every(visible),
+        development:['stop-summary','comparison-title','annual-chart','ranking','project-rows','map-all-stops','show-projects'].filter(visible),
+        markers:document.querySelectorAll('.project-marker,.top-stop').length,
+        charts:document.querySelectorAll('#ranking .chart-row,#project-rows tr,#zoning-pie .comparison-inner').length
+      };
+    })()`);
+    assert.deepEqual(state,{transit:true,development:[],markers:0,charts:0});
+  }
+  await evaluate(`document.getElementById('desktop-details-toggle').click()`);
+  await assertTransitDetails();
+  await evaluate(`document.getElementById('desktop-details-toggle').click()`);
   assert.equal(await evaluate(`document.querySelectorAll('.ownership-areas path,.stop-marker text,.stop-summary-marker').length`),0);
-  await evaluate(`document.getElementById('project-status').value='issued'; document.getElementById('project-status').dispatchEvent(new Event('change'))`);
-  assert.ok(await evaluate(`Array.from(document.querySelectorAll('.status-badge')).every(n=>/issued/i.test(n.textContent))`));
   await evaluate(`document.getElementById('direction').selectedIndex=1; document.getElementById('direction').dispatchEvent(new Event('change'))`);
   assert.ok(await evaluate(`document.getElementById('direction').value.length>0`));
   await evaluate(`document.getElementById('reset').click()`);
-  // Priorities 1–2: filter dialog, context, project selection, and departure order.
-  await evaluate(`document.getElementById('edit-filters').click()`);
+  // Direction filtering stays available without development controls.
+  await evaluate(`document.getElementById('open-filters').click()`);
   assert.equal(await evaluate(`document.getElementById('filter-dialog').open`), true);
+  assert.doesNotMatch(await evaluate(`document.getElementById('filter-dialog').innerText`),/permit|issued from|work type|compare stops|date range/i);
   await evaluate(`document.getElementById('close-filters').click()`);
   assert.equal(await evaluate(`document.getElementById('filter-dialog').open`), false);
-  assert.match(await evaluate(`document.getElementById('active-context').textContent`), /Permits since/);
-  await evaluate(`document.querySelector('#project-rows .project-link').click()`);
-  assert.equal(await evaluate(`document.querySelectorAll('.project-marker.selected-project').length`),1);
-  assert.ok(await evaluate(`document.querySelectorAll('.top-stop').length>0`));
-  assert.ok(await evaluate(`document.querySelector('.project-marker.selected-project').dataset.projectKey===document.querySelector('#project-rows .selected-project').dataset.projectKey`));
-  assert.ok(await evaluate(`document.getElementById('map-project-info').textContent.length>0`));
   await evaluate(`document.getElementById('direction').selectedIndex=2;document.getElementById('direction').dispatchEvent(new Event('change'))`);
   assert.match(await evaluate(`document.getElementById('map-direction').textContent`), /Pioneer Square/);
   assert.match(await evaluate(`document.querySelectorAll('#stop option')[1].textContent`), /Denny/);
-  assert.match(await evaluate(`document.querySelector('#ranking .bar-label').textContent`), /Denny/);
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#ranking .stop-number'),n=>Number(n.textContent))`),[1,2,3,4,5,6,7,8,9,10]);
   await evaluate(`document.getElementById('reset').click()`);
-  const initialSummary = await evaluate(`document.getElementById('stop-summary').textContent`);
+  const initialSummary = await evaluate(`document.getElementById('summary-title').textContent`);
   await evaluate(`document.querySelector('.stop-marker[data-stop-id='+CSS.escape(document.getElementById('stop').options[4].value)+']').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
   assert.match(await evaluate(`document.getElementById('stop-full-name').textContent`), /12th & Jackson/);
-  assert.notEqual(await evaluate(`document.getElementById('stop-summary').textContent`), initialSummary);
+  assert.notEqual(await evaluate(`document.getElementById('summary-title').textContent`), initialSummary);
   assert.equal(await evaluate(`document.querySelectorAll('.stop-marker[aria-pressed="true"]').length`), 1);
   assert.equal(await evaluate(`document.querySelectorAll('.stop-marker text').length`),0);
   assert.ok(await evaluate(`document.querySelectorAll('#transfers .connection-route').length>0`));
-  const selectedSummary=await evaluate(`document.getElementById('stop-summary').textContent`);
+  const selectedSummary=await evaluate(`document.getElementById('summary-title').textContent`);
   await evaluate(`document.getElementById('summary-route').click()`);
-  assert.equal(await evaluate(`document.getElementById('stop-summary').textContent`),initialSummary);
+  assert.equal(await evaluate(`document.getElementById('summary-title').textContent`),initialSummary);
   assert.equal(await evaluate(`document.getElementById('summary-route').getAttribute('aria-pressed')`),'true');
   await evaluate(`document.getElementById('summary-stop').click()`);
-  assert.equal(await evaluate(`document.getElementById('stop-summary').textContent`),selectedSummary);
-  assert.ok(await evaluate(`document.getElementById('zoning-pie').getAttribute('aria-label').includes('Land area')`));
+  assert.equal(await evaluate(`document.getElementById('summary-title').textContent`),selectedSummary);
   await evaluate(`document.getElementById('focus-stop').click()`);
-  assert.ok(await evaluate(`Array.from(document.querySelectorAll('.project-marker')).every(n=>n.dataset.stopId===document.getElementById('stop').value)`));
-  await evaluate(`document.getElementById('show-catchments').click()`);
-  assert.ok(await evaluate(`document.querySelector('.catchment-spotlight').getAttribute('d').length>0`));
 
   // Sparse selected-route schedules stay visible ahead of other frequent routes.
   await evaluate(`window.departureFetch=window.fetch;window.fetch=async(url,options)=>String(url).startsWith('/api/departures')?new Response(JSON.stringify({selectedDepartures:[{route:'43',destination:'UW',departureTime:Date.now()+86400000,predicted:false,linkedTrips:[{relation:'next',route:'44',routeId:'1_100224',destination:'Ballard'}]}],otherDepartures:[{route:'10',destination:'Downtown',departureTime:Date.now()+300000,predicted:true}],scheduleSearched:true,notes:[]})):window.departureFetch(url,options);document.getElementById('load-departures').click()`);
@@ -179,42 +172,17 @@ let socket;
   assert.deepEqual(await evaluate(`({stop:document.getElementById('stop').value, view:document.getElementById('map').getAttribute('viewBox'), start:document.getElementById('start').value, fraction:document.getElementById('frontage-position').value})`),beforeTransfer);
   assert.equal(await evaluate(`document.getElementById('back-route').hidden`),true);
   assert.ok(await evaluate(`(()=>{const svg=document.getElementById('map'), r=svg.getBoundingClientRect(), inv=svg.getScreenCTM().inverse(), p=new DOMPoint(r.left,r.top).matrixTransform(inv);const nums=document.querySelector('.catchment-spotlight').getAttribute('d').match(/-?[0-9]+(?:[.][0-9]+)?(?:e[+-]?[0-9]+)?/gi).map(Number);return Math.abs(nums[0]-p.x)<.01 && Math.abs(nums[1]-p.y)<.01})()`),'spotlight covers actual SVG viewport including letterboxing');
-  assert.ok(await evaluate(`document.getElementById('ranking').scrollHeight>document.getElementById('ranking').clientHeight`));
 
   await evaluate(`document.getElementById('fit').click()`);
 
-  await evaluate(`document.getElementById('metric').value='value'; document.getElementById('metric').dispatchEvent(new Event('change'))`);
-  assert.match(await evaluate(`document.getElementById('ranking-title').textContent`), /value/);
-  await evaluate(`document.getElementById('sidebar-metric').value='housing';document.getElementById('sidebar-metric').dispatchEvent(new Event('change')); document.getElementById('sort').value='desc'; document.getElementById('sort').dispatchEvent(new Event('change'))`);
-  assert.equal(await evaluate(`document.getElementById('metric').value`), 'housing');
-  assert.ok(await evaluate(`document.querySelectorAll('#ranking .units-added').length === 10 && document.querySelectorAll('#ranking .units-removed').length === 10`));
-  const netValues = await evaluate(`Array.from(document.querySelectorAll('#ranking .chart-row b'), n => Number(n.textContent.replace(/[^0-9.-]/g,'')))`);
-  assert.deepEqual(netValues, [...netValues].sort((a,b)=>b-a));
-  const selectedBeforeSort = await evaluate(`document.getElementById('stop').value`);
-  await evaluate(`document.getElementById('sort').value='asc'; document.getElementById('sort').dispatchEvent(new Event('change'))`);
-  assert.equal(await evaluate(`document.getElementById('stop').value`), selectedBeforeSort);
-  assert.ok(await evaluate(`document.querySelectorAll('#annual-chart .chart-row').length > 0`));
-  const annualBeforeClick = await evaluate(`document.getElementById('annual-chart').textContent`);
-  await evaluate(`document.querySelector('#ranking .chart-row').click()`);
-  assert.match(await evaluate(`document.getElementById('annual-title').textContent`), /by issue year/);
-  assert.ok(await evaluate(`document.getElementById('annual-title').textContent.includes(document.getElementById('selection-title').textContent)`));
-  await evaluate(`document.getElementById('sidebar-metric').value='permits';document.getElementById('sidebar-metric').dispatchEvent(new Event('change'))`);
-  assert.equal(await evaluate(`document.getElementById('metric').value`), 'permits');
-  assert.equal(await evaluate(`document.querySelector('.housing-legend').hidden`), true);
-  await evaluate(`document.getElementById('sidebar-metric').value='value';document.getElementById('sidebar-metric').dispatchEvent(new Event('change'))`);
-  assert.equal(await evaluate(`document.getElementById('metric').value`), 'value');
   const view = await evaluate(`document.getElementById('map').getAttribute('viewBox')`);
   await evaluate(`document.getElementById('zoom-in').click()`);
   assert.notEqual(await evaluate(`document.getElementById('map').getAttribute('viewBox')`), view);
-  await evaluate(`document.getElementById('fit').click(); document.getElementById('show-projects').click()`);
+  await evaluate(`document.getElementById('fit').click()`);
   assert.equal(await evaluate(`document.getElementById('map').getAttribute('viewBox')`), view);
-  await evaluate(`document.getElementById('show-projects').click(); document.getElementById('start').value='2099-01-01'; document.getElementById('end').value='2099-12-31'; document.getElementById('end').dispatchEvent(new Event('change'))`);
-  assert.match(await evaluate(`document.getElementById('project-rows').textContent`), /No development projects/);
-  await evaluate(`document.getElementById('start').value='2100-01-01'; document.getElementById('start').dispatchEvent(new Event('change'))`);
-  assert.equal(await evaluate(`document.getElementById('dashboard').hidden`), true);
   await evaluate(`document.getElementById('reset').click()`);
   assert.equal(await evaluate(`document.getElementById('dashboard').hidden`), false);
-  assert.equal(await evaluate(`document.getElementById('stop-summary').textContent`), initialSummary);
+  assert.equal(await evaluate(`document.getElementById('summary-title').textContent`), initialSummary);
   // Real cached routes that previously failed the equal-direction restriction.
   for (const [routeId, minimumStops] of [['1_102745', 15], ['1_100089', 54], ['1_100275', 41], ['1_100230', 20], ['40_100479', 20], ['40_2LINE', 10], ['23_102638', 10]]) {
     await evaluate(`document.getElementById('route').value='${routeId}'; document.getElementById('route').dispatchEvent(new Event('change'))`);
@@ -231,7 +199,6 @@ let socket;
     if(routeId==='40_2LINE' && await evaluate(`document.getElementById('zoning-coverage').textContent.includes('Bellevue') && document.getElementById('zoning-coverage').textContent.includes('Redmond')`)){
       assert.match(await evaluate(`document.getElementById('frontage-mix').textContent`),/Bellevue/);
       assert.match(await evaluate(`document.getElementById('frontage-mix').textContent`),/Redmond/);
-      assert.match(await evaluate(`document.getElementById('zoning-coverage').textContent`),/Permit coverage is still Seattle only/);
       await evaluate(`document.getElementById('frontage-lens').scrollIntoView({block:'center'})`);
       const municipalShot=await send('Page.captureScreenshot',{format:'png'});
       fs.writeFileSync('/tmp/route-explorer-municipal.png',Buffer.from(municipalShot.data,'base64'));
@@ -285,13 +252,9 @@ let socket;
   assert.match(await evaluate(`document.getElementById('status').textContent`), /previous route remains/);
   assert.equal(await evaluate(`new Set(Array.from(document.querySelectorAll('.stop-marker'),node=>node.dataset.stopId)).size`), 10);
   await evaluate(`window.fetch=window.originalFetch; document.getElementById('status').textContent='Browser interaction checks passed';`);
-  assert.ok(await evaluate(`document.querySelectorAll('.status-badge').length > 0`));
-  assert.ok(await evaluate(`document.getElementById('housing-cost').textContent.length > 0`));
-  assert.ok(await evaluate(`document.getElementById('zoning-note').textContent.length > 0`));
   await evaluate(`document.getElementById('show-zoning').click()`);
   assert.equal(await evaluate(`document.querySelector('.zoning-layer').style.display`), '');
   await evaluate(`document.getElementById('status').className='';document.getElementById('map').scrollIntoView({block:'start'});document.querySelector('.stop-marker[data-stop-id='+CSS.escape(document.getElementById('stop').options[4].value)+']').dispatchEvent(new MouseEvent('click',{bubbles:true}));document.getElementById('focus-stop').click()`);
-  assert.ok(await evaluate(`document.querySelector('#ranking .bar-label').getBoundingClientRect().width > 200`), 'stop chart should use the available width');
   // Real pointer movement: consecutive drags should produce equal map translations.
   const dragOrigin=await evaluate(`(()=>{const r=document.getElementById('map').getBoundingClientRect();return {x:r.right-100,y:r.top+150}})()`);
   const dragView=await evaluate(`document.getElementById('map').getAttribute('viewBox').split(' ').map(Number)`);
@@ -315,12 +278,13 @@ let socket;
   assert.equal(await evaluate(`document.querySelector('.mobile-route-picker').open`),true);
   await evaluate(`document.querySelector('.mobile-route-picker').open=false;document.getElementById('mobile-details').click()`);
   assert.equal(await evaluate(`document.getElementById('mobile-detail-panel').hidden`),false);
+  await assertTransitDetails();
   await evaluate(`document.getElementById('mobile-close-details').click()`);
   assert.equal(await evaluate(`document.getElementById('mobile-detail-panel').hidden`),true);
   assert.ok(await evaluate(`document.documentElement.scrollWidth<=window.innerWidth`));
   const mobile = await send('Page.captureScreenshot', {format: 'png'});
   fs.writeFileSync('/tmp/route-explorer-mobile.png', Buffer.from(mobile.data, 'base64'));
   assert.deepEqual(exceptions, []);
-  console.log('Browser passed: load, map stop click, summaries, metric/date controls, empty and invalid ranges, reset, zoom, refresh error recovery, API validation, mobile layout.');
+  console.log('Browser passed route exploration, hidden development UI, departures, transfers, map controls and mobile layout.');
   console.log('Screenshots: /tmp/route-explorer-desktop.png and /tmp/route-explorer-mobile.png');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { socket?.close(); chrome.kill(); });

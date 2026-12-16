@@ -416,3 +416,17 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
     #frontage-lens{bottom:6px}
   }
 }
+
+/* Development analysis is shelved on all screen sizes pending a new lens design. */
+.development-only{display:none!important}
+@media(width > 650px){
+  #desktop-details #summary-title{display:none}
+  #desktop-details .summary-toggle{
+    display:grid;grid-template-columns:auto 34px 34px minmax(0,1fr) 34px 34px;
+    width:100%;gap:4px
+  }
+  #desktop-details .summary-toggle button{min-height:36px;padding:4px;overflow-wrap:anywhere}
+  #desktop-details #active-route-description{margin:0}
+  #desktop-details #departure-lens{padding:12px 0 0;margin-top:12px;border-top:1px solid #d8e0d3}
+  #desktop-details #transfer-lens h3{font-size:13px;margin:14px 0 6px}
+}

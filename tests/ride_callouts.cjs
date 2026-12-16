@@ -52,7 +52,9 @@ let socket;
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('#project-floating-card button')].map(b=>b.textContent)`),['How to explore'],'existing help remains available without a separate close button');
   await evaluate(`testMap.didPan=false;testMap.node.dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
   assert.equal(await evaluate(`document.getElementById('project-floating-card')`),null);
-  await evaluate(`testMap.fit();document.getElementById('map-all-stops').checked=true;document.getElementById('map-all-stops').dispatchEvent(new Event('change'));`);
+  // Exercise the retained renderer with an explicit test fixture only.
+  assert.equal(await evaluate(`document.querySelectorAll('.project-marker').length`),0);
+  await evaluate(`testMap.fit();testMap.selectProject=()=>{};testMap.update(testMap.data.projects,testMap.selected,{...testMap.options,projects:true,allRoutePermits:true})`);
   const keys=await evaluate(`Array.from(document.querySelectorAll('.project-marker')).slice(0,2).map(n=>n.dataset.projectKey)`);
   assert.equal(keys.length,2,'two real permits available');
   const clickPermit=key=>evaluate(`testMap.didPan=false;document.querySelector('.project-marker[data-project-key='+CSS.escape(${JSON.stringify(key)})+']').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);

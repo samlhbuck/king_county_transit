@@ -94,7 +94,6 @@ if(typeof window!=='undefined')window.MobileRides=class{
     this.detailHandle.addEventListener('pointercancel',()=>start=null);
     this.routeTools=document.querySelector('.route-tools');this.toolsAnchor=document.createComment('route picker location');this.routeTools.before(this.toolsAnchor);
     this.filters=document.getElementById('open-filters');this.filtersAnchor=document.createComment('desktop filters');this.filters.before(this.filtersAnchor);
-    this.departures=document.getElementById('departure-lens');this.departuresAnchor=document.createComment('departure location');this.departures.before(this.departuresAnchor);
     document.addEventListener('route-stop-selected',()=>{this.focusContext=null;if(this.media.matches&&this.mode==='details')this.setMode('map');});
     document.addEventListener('route-stop-inspect',e=>{if(this.media.matches){this.focusContext=e.detail;this.setDetailLevel(1);this.setMode('details');this.detailPanel.tabIndex=-1;this.detailPanel.setAttribute('aria-label',`Stop details: ${e.detail.stop.name}`);this.detailPanel.focus({preventScroll:true});}});
     this.detailPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();this.setMode('map');document.getElementById('open-guide').focus({preventScroll:true});}});
@@ -159,7 +158,7 @@ if(typeof window!=='undefined')window.MobileRides=class{
         this.mapAnchor.after(this.mapWrap,this.profile);
       }
       for(const {node,anchor} of this.detailNodes){if(mobile)this.scrollBody.append(node);else anchor.after(node);}
-      if(mobile){this.scrollBody.append(this.filters);document.body.append(this.routeTools);document.getElementById('route-summary').append(this.departures);}else{this.filtersAnchor.after(this.filters);this.toolsAnchor.after(this.routeTools);this.departuresAnchor.after(this.departures);}
+      if(mobile){this.scrollBody.append(this.filters);document.body.append(this.routeTools);}else{this.filtersAnchor.after(this.filters);this.toolsAnchor.after(this.routeTools);}
       if(!mobile){
         this.desktopPanel.append(...this.dashboard.childNodes);
         this.dashboard.append(this.mapWrap,this.profile,this.desktopPanel);

@@ -140,8 +140,7 @@ let socket;
   await evaluate(`window.stopClicks=0;document.addEventListener('route-stop-selected',()=>stopClicks++);contextTest.map.didPan=false;document.querySelector('.stop-marker').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:tapPoint[0],clientY:tapPoint[1]}))`);
   assert.ok(await evaluate(`stopClicks>0`),'stop selection still works above contextual routes');
   assert.equal(await evaluate(`!!document.getElementById('context-route-preview')`),false,'stop click is not intercepted');
-  await evaluate(`contextTest.map.didPan=false;document.querySelector('.project-marker').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:tapPoint[0],clientY:tapPoint[1]}))`);
-  assert.equal(await evaluate(`!!document.getElementById('context-route-preview')`),false,'permit click is not intercepted');
+  assert.equal(await evaluate(`document.querySelectorAll('.project-marker,.top-stop').length`),0,'route changes keep development hidden');
   console.log('Overlap chooser, touch click, route activation, anchored scrubber, preserved zoom and previous route passed');
   await evaluate(`document.getElementById('route').value=testRoute;document.getElementById('route').dispatchEvent(new Event('change'))`);
   for(let i=0;i<200;i++){if(await evaluate(`contextTest.map.data.routeId===testRoute&&!document.body.classList.contains('route-loading')`))break;await sleep(100);}
