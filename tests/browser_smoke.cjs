@@ -252,7 +252,25 @@ let socket;
       assert.ok(labels.includes('SW Hanford St'),'Route 50 omits California for its unique Hanford stop');
       assert.ok(labels.includes('California / Admiral'),'reversed Admiral intersection names collapse');
     }
-    if (routeId === '1_100089') assert.equal(await evaluate(`document.getElementById('life-preset').disabled`), true);
+    if (routeId === '1_100089') {
+      assert.equal(await evaluate("document.getElementById('life-preset').disabled"),true);
+      const endpoints=()=>evaluate(`(()=>{
+        const ticks=document.querySelectorAll('.frontage-stop');
+        return [ticks[0].dataset.boardingId,ticks[ticks.length-1].dataset.boardingId];
+      })()`);
+      const reverse=()=>evaluate("document.getElementById('frontage-reverse').click()");
+      assert.deepEqual(await endpoints(),['1_2550','1_2850']);
+      await reverse();
+      assert.deepEqual(await endpoints(),['1_2850','1_2550']);
+      await evaluate(`document.querySelector('.stop-marker[data-boarding-id="1_1471"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+      assert.deepEqual(await endpoints(),['1_2550','1_1471']);
+      assert.equal(await evaluate("document.getElementById('frontage-position').value"),'1000');
+      await reverse();
+      assert.deepEqual(await endpoints(),['1_1530','1_2550']);
+      await evaluate(`document.querySelector('.stop-marker[data-boarding-id="1_2850"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
+      assert.deepEqual(await endpoints(),['1_2850','1_2550']);
+    }
+
 
     await evaluate(`document.querySelector('.stop-marker').dispatchEvent(new MouseEvent('click',{bubbles:true}))`);
     assert.equal(await evaluate(`document.querySelectorAll('.stop-marker[aria-pressed="true"]').length`), 1);

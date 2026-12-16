@@ -156,6 +156,49 @@ def retraced_halves(line, distances):
     return (pivot, a, b) if overlap >= .7 else None
 
 
+def interleaved_branches(shapes, ordered, trace):
+    """Recover two directed trips only for a single, unambiguous Y junction."""
+    from shapely import line_merge, union_all
+    from shapely.geometry import LineString
+
+    if trace is None or not ordered.index.is_unique:
+        return []
+    lines = list(tod.make_route_lines_gdf(shapes).to_crs(ordered.crs).geometry)
+    # A merged destination list can alternate between two arms (Seattle 2).
+    # Leave ordinary turns, repeated stops and small detours alone.
+    if trace[0].length < 1.5 * sum(line.length for line in lines):
+        return []
+    network = line_merge(union_all(lines), directed=True)
+    if network.geom_type != 'MultiLineString' or len(network.geoms) != 3:
+        return []
+    arms = list(network.geoms)
+    ends = [{arm.coords[0], arm.coords[-1]} for arm in arms]
+    junctions = set.intersection(*ends)
+    if len(junctions) != 1 or len(set.union(*ends)) != 4:
+        return []
+    junction = junctions.pop()
+    incoming = [arm for arm in arms if arm.coords[-1] == junction]
+    outgoing = [arm for arm in arms if arm.coords[0] == junction]
+    paths = []
+    covered = set()
+    for start in incoming:
+        for end in outgoing:
+            line = LineString([*start.coords, *list(end.coords)[1:]])
+            # Require actual boarding locations at both terminals. Sorting
+            # projections on this simple path restores geographic stop order.
+            if not line.is_simple or any(ordered.distance(Point(p)).min() > 200
+                                         for p in (line.coords[0], line.coords[-1])):
+                return []
+            stops = ordered[ordered.distance(line) <= 200]
+            if stops.geometry.iloc[0].distance(Point(line.coords[0])) > 200:
+                return []
+            covered.update(stops.index)
+            paths.append((line, stops.reset_index(), None, ''))
+    if len(paths) != 2 or covered != set(ordered.index):
+        return []
+    return sorted(paths, key=lambda part: part[0].length, reverse=True)
+
+
 def route_frontage(route_data, zones):
     raw_stops = tod.make_stops_gdf(route_data['stops']).to_crs(zones.crs)
     paths = []
@@ -180,9 +223,10 @@ def route_frontage(route_data, zones):
                 pivot, outbound, inbound = halves
                 parts = [(outbound, ordered.iloc[:pivot+1].reset_index(), None, ':outbound'),
                          (inbound, ordered.iloc[pivot:].reset_index(), None, ':return')]
-            for line, selected, part_trace, suffix in parts:
+            branches = interleaved_branches(shapes, ordered, trace) if not halves else []
+            for line, selected, part_trace, suffix in branches or parts:
                 # Match orientation to the feed's stop order when its endpoints distinguish it.
-                if not halves and len(ordered) > 1 and grouping.get('ordered'):
+                if not branches and not halves and len(ordered) > 1 and grouping.get('ordered'):
                     first, last = ordered.geometry.iloc[0], ordered.geometry.iloc[-1]
                     start, end = Point(line.coords[0]), Point(line.coords[-1])
                     if start.distance(last) + end.distance(first) < start.distance(first) + end.distance(last):

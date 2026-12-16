@@ -175,7 +175,11 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     this.map.chooseProfile=id=>{this.path.value=id;this.showPath();};
     this.path.replaceChildren(...this.profiles.map(p=>{const option=new Option(p.name,p.id);option.title=p.feedName || p.name;return option;}));
     if(handoff?.directionId){const matching=this.profiles.find(p=>p.directionId===handoff.directionId);if(matching)this.path.value=matching.id;}
-    if(handoff?.boardingId&&!handoff.directionId){const matching=this.profiles.find(p=>p.stops.some(s=>s.id===handoff.boardingId));if(matching)this.path.value=matching.id;}
+    if(handoff?.boardingId){
+      const matching=this.profiles.find(p=>(!handoff.directionId||p.directionId===handoff.directionId)
+        &&p.stops.some(s=>s.id===handoff.boardingId));
+      if(matching)this.path.value=matching.id;
+    }
     if(handoff?.origin&&!handoff.directionId&&!handoff.boardingId){
       const candidates=this.profiles.map(profile=>({profile,nearest:nearestProfilePosition(profile,handoff.origin)})).filter(p=>p.nearest);
       candidates.sort((a,b)=>a.nearest.gap-b.nearest.gap);
@@ -283,13 +287,16 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     this.selectedBoardingIds=boardingId?[boardingId]:stop?.oba_stop_ids||[];
     for(const tick of document.querySelectorAll('#frontage-stops .frontage-stop'))tick.setAttribute('aria-pressed',String(this.selectedBoardingIds.includes(tick.dataset.boardingId)));
   }
-  chooseOppositeStop(boardingId){
-    if(!this.opposite || this.profile.stops.some(s=>s.id===boardingId))return;
-    const stop=this.opposite.stops.find(s=>s.id===boardingId);
-    if(!stop)return;
-    this.path.value=this.opposite.id;
-    this.showPath({fraction:stop.distanceFeet/this.opposite.lengthFeet});
-    return this.profile.directionId;
+  chooseBoardingPath(boardingId){
+    if(!boardingId||!this.profile||this.profile.stops.some(s=>s.id===boardingId))return;
+    // A branch-only platform can be absent from both main traversals.
+    const candidates=this.profiles.filter(p=>p.stops.some(s=>s.id===boardingId));
+    const target=candidates.find(p=>p.directionId===this.profile.directionId)
+      ||candidates.find(p=>p===this.opposite)||candidates[0];
+    if(!target)return;
+    this.path.value=target.id;
+    this.showPath({boardingId});
+    return target.directionId;
   }
   selectMapStop(stop,boardingId){
     if(!stop||!this.profile)return;

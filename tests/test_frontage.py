@@ -32,19 +32,35 @@ class FrontageTests(unittest.TestCase):
         overlap.geometry = [box(-10, -100, 300, 100)] * 2
         self.assertEqual(sample_profile(line, overlap, self.stops)['samples'][0]['left'], 'Overlapping zoning')
 
-    def test_cached_route_sections_are_not_presented_as_complete_trips(self):
+    def test_route_2_interleaved_downtown_branch_is_not_a_shuttle(self):
         import json
         from pathlib import Path
         from src.frontage import route_frontage
         source=Path('data/raw/oba/routes/1_100089.json')
         if not source.exists():
             self.skipTest('Route cache unavailable')
-        paths=route_frontage(json.loads(source.read_text()),self.zones.iloc[:0])['paths']
-        self.assertEqual(len(paths),2)
-        self.assertTrue(all(' → ' in p['name'] and ' mi' in p['name'] for p in paths))
-        self.assertTrue(all(p['directionId'] in ('0','1') for p in paths))
-        self.assertTrue(all(p['lengthFeet']>0 for p in paths))
-        self.assertTrue(all(0 <= p['sharedPercent'] <= 100 for p in paths))
+        data = json.loads(source.read_text())
+        paths = route_frontage(data, self.zones.iloc[:0])['paths']
+        self.assertEqual(len(paths), 4)
+        for group in data['stop_groupings'][0]['stopGroups']:
+            main, branch = [p for p in paths if p['directionId'] == group['id']]
+            self.assertAlmostEqual(main['lengthFeet']/5280, 6.9, delta=.1)
+            self.assertAlmostEqual(branch['lengthFeet']/5280, 4.2, delta=.1)
+            terminals = ['1_2550', '1_2850']  # West Queen Anne and Madrona Park
+            short = ['1_2550', '1_1471']  # West Queen Anne and S Jackson
+            if group['id'] == '1':
+                terminals.reverse()
+                short = ['1_1530', '1_2550']  # opposite Jackson platform
+            for path, expected in [(main, terminals), (branch, short)]:
+                ticks = path['stops']
+                self.assertEqual([ticks[0]['id'], ticks[-1]['id']], expected)
+                self.assertTrue(LineString([(v['x'], v['y']) for v in path['vertices']]).is_simple)
+                for a, b in zip(ticks, ticks[1:]):
+                    self.assertGreater(b['distanceFeet'], a['distanceFeet'])
+                    self.assertLess(b['distanceFeet']-a['distanceFeet'], 2400)
+            self.assertEqual({s['id'] for p in (main, branch) for s in p['stops']}, set(group['stopIds']))
+            self.assertTrue({'1_1471', '1_1530'}.isdisjoint(s['id'] for s in main['stops']))
+            self.assertNotIn('1_2850', {s['id'] for s in branch['stops']})
 
     def test_combined_profile_preserves_distances_and_join(self):
         from src.frontage import combined_route_profiles

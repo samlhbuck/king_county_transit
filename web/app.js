@@ -259,8 +259,8 @@ if (typeof document !== 'undefined') {
     return node;
   }
   const routeMap = new window.RouteMap($('map'), (id,stopArea,boardingId) => {
-    const oppositeDirection=frontageLens.chooseOppositeStop(boardingId);
-    if(oppositeDirection&&data.directions.some(d=>d.id===oppositeDirection))$('direction').value=oppositeDirection;
+    const boardingDirection=frontageLens.chooseBoardingPath(boardingId);
+    if(boardingDirection&&data.directions.some(d=>d.id===boardingDirection))$('direction').value=boardingDirection;
     selectStop(id,stopArea,{boardingId});
   }, p => selectProject(p));
   if(new URLSearchParams(location.search).get('contextRoutes')==='1')routeMap.contextRoutes=new window.ContextRoutes(routeMap,{
