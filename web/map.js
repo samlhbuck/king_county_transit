@@ -565,8 +565,11 @@ if (typeof window !== 'undefined') window.RouteMap = class {
     this.profileLayer.replaceChildren();
     if(this.profilePin){
       const[x,y]=this.xy([this.profilePin.x,this.profilePin.y]);
-      this.el('circle',{class:'profile-pin',cx:x,cy:y,r:9*unit,fill:'#c13a68',stroke:'white','stroke-width':3,'vector-effect':'non-scaling-stroke'},this.profileLayer);
-      this.el('circle',{cx:x,cy:y,r:2*unit,fill:'white'},this.profileLayer);
+      // Projected north is up, while SVG's positive y axis points down.
+      const angle=-this.profilePin.heading;
+      this.el('path',{class:'profile-pin',d:this.profilePin.heading==null?'M0 -8L8 0L0 8L-8 0Z':'M14 0L-8 -9L-8 9Z',
+        transform:`translate(${x} ${y}) rotate(${angle}) scale(${unit})`,
+        fill:'#c13a68',stroke:'white','stroke-width':2.5,'stroke-linejoin':'round'},this.profileLayer);
     }
     this.originLayer.replaceChildren();
     if(this.origin){

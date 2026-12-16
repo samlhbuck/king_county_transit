@@ -1,4 +1,18 @@
 /* A common distance axis for adjacent zoning and a linked map preview. */
+// Use the outgoing segment at a bend and the incoming one at a terminus.
+// Duplicate vertices and breaks between route sections supply no heading.
+function travelHeading(points,index,distance){
+  const vertex=points[index]?.distanceFeet===distance?index:index-1;
+  for(let i=vertex+1;i<points.length&&!points[i].breakBefore;i++){
+    const dx=points[i].x-points[vertex].x,dy=points[i].y-points[vertex].y;
+    if(dx||dy)return Math.atan2(dy,dx)*180/Math.PI;
+  }
+  for(let i=vertex;i>0&&!points[i].breakBefore;i--){
+    const dx=points[vertex].x-points[i-1].x,dy=points[vertex].y-points[i-1].y;
+    if(dx||dy)return Math.atan2(dy,dx)*180/Math.PI;
+  }
+  return null;
+}
 function profilePosition(profile,fraction){
   const distance=Math.max(0,Math.min(1,fraction))*profile.lengthFeet;
   const points=profile.vertices;
@@ -6,7 +20,7 @@ function profilePosition(profile,fraction){
   while(index<points.length-1 && points[index].distanceFeet<distance)index++;
   const a=points[index-1],b=points[index] || a;
   const t=(distance-a.distanceFeet)/(b.distanceFeet-a.distanceFeet || 1);
-  return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,distance};
+  return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,distance,heading:travelHeading(points,index,distance)};
 }
 function nearestProfilePosition(profile,point,heading=null,reference=null){
   let best=null,bestScore=Infinity;

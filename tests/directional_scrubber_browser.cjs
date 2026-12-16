@@ -225,6 +225,15 @@ let socket;
       comparison.push(results);
       if(mode===1)continue;
       assert.ok(results[0].visible<results[2].visible,'closer view reveals additional boarding markers');
+      const checkMarker=async point=>{
+        const [dx,dy]=await evaluate(`(()=>{
+          const m=document.querySelector('path.profile-pin').getScreenCTM();
+          return [m.a,m.b];
+        })()`);
+        const angle=point.heading*Math.PI/180;
+        assert.ok(Number.isFinite(point.heading)&&Math.hypot(dx-Math.cos(angle),dy+Math.sin(angle))<.001,
+          'triangle points along travel at constant screen size');
+      };
       for(const route of ['1_100249','1_100002','1_102745','20_217']){
         await evaluate(`loadRoute('${route}')`);
         await waitFor(`testMap.data.routeId==='${route}'&&!document.body.classList.contains('route-loading')`);
@@ -236,6 +245,7 @@ let socket;
             stops:testLens.profile.stops.map(s=>s.id),oppositeStops:testLens.opposite?.stops.map(s=>s.id),
             reverseVisible:!document.getElementById('frontage-reverse').hidden};
         })()`);
+        await checkMarker(before.point);
         assert.ok(before.reverseVisible&&before.opposite,route+' has a reverse traversal');
         const after=await evaluate(`(() => {
           document.getElementById('frontage-reverse').click();
@@ -245,6 +255,7 @@ let socket;
             upper:document.querySelectorAll('.frontage-opposite-stop').length,
             synced:document.getElementById('stop').value===selection?.id&&testMap.activeProfileId===p.id&&!!testMap.profilePin};
         })()`);
+        await checkMarker(after.point);
         assert.equal(after.profile,before.opposite);
         assert.equal(after.opposite,before.profile);
         assert.deepEqual(after.stops,before.oppositeStops);

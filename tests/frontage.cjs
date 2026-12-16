@@ -1,14 +1,24 @@
 const assert=require('node:assert/strict');
 const {profilePosition}=require('../web/frontage.js');
 const p={lengthFeet:200,vertices:[{x:0,y:0,distanceFeet:0},{x:100,y:0,distanceFeet:100},{x:100,y:100,distanceFeet:200}]};
-assert.deepEqual(profilePosition(p,.75),{x:100,y:50,distance:150});
-assert.deepEqual(profilePosition(p,0),{x:0,y:0,distance:0});
-assert.deepEqual(profilePosition(p,2),{x:100,y:100,distance:200});
+assert.deepEqual(profilePosition(p,.75),{x:100,y:50,distance:150,heading:90});
+assert.deepEqual(profilePosition(p,0),{x:0,y:0,distance:0,heading:0});
+assert.deepEqual(profilePosition(p,2),{x:100,y:100,distance:200,heading:90});
+assert.equal(profilePosition(p,.5).heading,90,'turn onto outgoing street');
+const repeated={...p,vertices:[p.vertices[0],...p.vertices,p.vertices.at(-1)]};
+assert.equal(profilePosition(repeated,0).heading,0);
+assert.equal(profilePosition(repeated,1).heading,90);
+const reverse={...p,vertices:p.vertices.map(v=>({...v,distanceFeet:200-v.distanceFeet})).reverse()};
+assert.equal(profilePosition(reverse,.25).heading,-90);
+assert.equal(profilePosition(reverse,.75).heading,180);
 console.log('Profile interpolation follows bends, endpoints and clamped distance.');
 {
   const {nearestProfilePosition}=require('../web/frontage.js');
   assert.deepEqual(nearestProfilePosition(p,{x:110,y:50}),{gap:10,fraction:.75});
   const disconnected={lengthFeet:200,vertices:[{x:0,y:0,distanceFeet:0},{x:100,y:0,distanceFeet:100},{x:1000,y:0,distanceFeet:100,breakBefore:true},{x:1100,y:0,distanceFeet:200}]};
+  const separate={...disconnected,vertices:[...p.vertices.slice(0,2),{x:0,y:500,distanceFeet:100,breakBefore:true},{x:0,y:400,distanceFeet:200}]};
+  assert.equal(profilePosition(separate,.5).heading,0,'no turn across an unconnected section');
+  assert.equal(profilePosition(separate,.51).heading,-90);
   assert.equal(nearestProfilePosition(disconnected,{x:500,y:0}).gap,400,'handoff never projects onto an invented gap');
 }
 {
