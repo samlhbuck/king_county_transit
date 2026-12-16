@@ -433,18 +433,18 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
   #desktop-details #transfer-lens h3{font-size:13px;margin:14px 0 6px}
 }
 
-/* The route position and the slider share a ruby center and gold outline. */
+/* During the arrival cue the route position and the slider share a ruby center and gold outline. */
 #dashboard{--position-gold:#e7a519;--position-ruby:#b53663}
 .selected-stop-ring{stroke:var(--position-gold);stroke-width:3}
-.stop-marker[aria-pressed=true] .stop-symbol{fill:var(--position-ruby);rx:7px}
+.show-start .stop-marker[aria-pressed=true] .stop-symbol{fill:var(--position-ruby);rx:7px}
 .route-start text{font-size:14px;font-weight:700;fill:#153b32;stroke:#fff;stroke-width:5px;paint-order:stroke;stroke-linejoin:round}
-#frontage-position::-webkit-slider-thumb{box-shadow:0 0 0 2px white,0 0 0 5px var(--position-gold);border-radius:50%}
-#frontage-position::-moz-range-thumb{box-shadow:0 0 0 2px white,0 0 0 5px var(--position-gold);border-radius:50%}
+.show-start #frontage-position::-webkit-slider-thumb{box-shadow:0 0 0 2px white,0 0 0 5px var(--position-gold);border-radius:50%}
+.show-start #frontage-position::-moz-range-thumb{box-shadow:0 0 0 2px white,0 0 0 5px var(--position-gold);border-radius:50%}
 .show-start #frontage-nearest{font-weight:700;color:#153b32}
 .start-pulse{fill:none;stroke:var(--position-gold);stroke-width:2;opacity:0}
 @media(prefers-reduced-motion:no-preference){
   .show-start .frontage-scrub-target::after{
-    content:'';position:absolute;left:8px;top:50%;margin:-12px;width:24px;height:24px;
+    content:'';position:absolute;left:var(--arrival-x);top:50%;margin:-12px;width:24px;height:24px;
     border:2px solid var(--position-gold);border-radius:50%;pointer-events:none;z-index:3;opacity:0
   }
   .start-pulse,.show-start .frontage-scrub-target::after{animation:route-start-pulse 1.25s ease-out .25s 2}
@@ -467,14 +467,14 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 }
 
 /* The hollow ring identifies the other boarding location, never a walking path. */
-.opposite-stop-ring{stroke:var(--position-gold);stroke-width:3}
-.opposite-stop-ring~.stop-symbol{fill:white;rx:5px;stroke:#735625;stroke-width:1.5}
-.frontage-opposite-stop.paired-tick{width:8px;height:8px;border-radius:50%;background:white;border:2px solid #b77b09}
+.opposite-stop-ring{stroke:#406679;stroke-width:2}
+.opposite-stop-ring~.stop-symbol{fill:white;rx:5px;stroke:none}
+.frontage-opposite-stop.paired-tick{width:8px;height:8px;border-radius:50%;background:white;border:2px solid #406679}
 #boarding-pair:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
 #boarding-pair button{display:flex;align-items:center;gap:8px;min-height:44px;text-align:left;padding:7px 9px;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
-#boarding-pair button::before{content:'';flex:none;width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 0 0 2px #dd9b13}
-#boarding-pair button[aria-pressed=true]{background:#fff8e8;color:#153b32;border-color:#c98d16;font-weight:650}
-#boarding-pair button[aria-pressed=true]::before{background:#b53663;border:2px solid white}
+#boarding-pair button::before{content:'';flex:none;width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 0 0 2px #406679}
+#boarding-pair button[aria-pressed=true]{background:#eef5f8;color:#173f57;border-color:#406679;font-weight:650}
+#boarding-pair button[aria-pressed=true]::before{background:#173f57;border-radius:2px;box-shadow:none}
 
 #frontage-reverse.suggest-reverse{background:#fff5d9;border-color:#bc810d;color:#684500}
 @media(prefers-reduced-motion:no-preference){

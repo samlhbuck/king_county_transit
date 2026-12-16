@@ -213,6 +213,7 @@ if (typeof window !== 'undefined') window.RouteMap = class {
   }
   mouse(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(this.node.getScreenCTM().inverse());}
   load(data){
+    this.dismissArrival?.();
     document.getElementById('map-project-info').replaceChildren();document.getElementById('map-tile-status').textContent='';
     this.data=data;this.bounds=data.bounds;this.scale=Math.min(760/(this.bounds[2]-this.bounds[0]),810/(this.bounds[3]-this.bounds[1]));
     this.offsetX=(800-(this.bounds[2]-this.bounds[0])*this.scale)/2;this.offsetY=(850-(this.bounds[3]-this.bounds[1])*this.scale)/2;
@@ -633,23 +634,32 @@ if (typeof window !== 'undefined') window.RouteMap = class {
       this.drawStop(stop,unit,stop.id===selected?.id,hitRadius);
     }
   }
-  showStart(name){
+  showArrival(name,slider){
     const marker=this.stopLayer.querySelector('[aria-pressed=true]');
     if(!marker)return;
     // The marker layer is rebuilt on redraw. Keep both pulses on one timeline.
     const cue=this.startCue=this.el('g',{class:'route-start',transform:marker.getAttribute('transform'),
       'aria-hidden':'true','pointer-events':'none'});
+    this.el('circle',{class:'selected-stop-ring',r:11,fill:'none'},cue);
     this.el('circle',{class:'start-pulse',r:12},cue);
     this.el('text',{y:-25,'text-anchor':'middle'},cue).textContent=name;
     const dashboard=document.getElementById('dashboard');
+    // The native thumb moves over the track minus its own 16px diameter.
+    const fraction=Number(slider.value)/Number(slider.max);
+    dashboard.style.setProperty('--arrival-x',`calc(${fraction*100}% + ${8-16*fraction}px)`);
     dashboard.classList.add('show-start');
     const listeners=new AbortController();
-    const dismiss=()=>{
+    const dismiss=this.dismissArrival=()=>{
+      clearTimeout(timeout);
       listeners.abort();
       dashboard.classList.remove('show-start');
       cue.remove();
       this.startCue=null;
+      this.dismissArrival=null;
+      dashboard.style.removeProperty('--arrival-x');
     };
+    // Reduced motion has no animationend event. Give the static cue the same lifetime.
+    const timeout=setTimeout(dismiss,2750);
     for(const event of ['pointerdown','wheel','input','change','click','route-stop-selected']){
       document.addEventListener(event,dismiss,{capture:true,passive:true,signal:listeners.signal});
     }
@@ -658,10 +668,7 @@ if (typeof window !== 'undefined') window.RouteMap = class {
     const id=stop.physicalId||stop.id;
     const [x,y]=stop.point;
     const node=this.el('g',{class:'stop-marker',transform:`translate(${x},${y}) scale(${unit})`,'aria-pressed':String(selected),'data-stop-id':id,'data-boarding-id':stop.physicalId?stop.id:'',opacity:!this.selected||selected?1:.75},this.stopLayer);
-    if(selected){
-      this.startCue?.setAttribute('transform',node.getAttribute('transform'));
-      this.el('circle',{class:'selected-stop-ring',r:11,fill:'none','pointer-events':'none'},node);
-    }
+    if(selected)this.startCue?.setAttribute('transform',node.getAttribute('transform'));
     const pair=this.options?.pair;
     const opposite=pair&&stop.id===pair.opposite.id;
     if(opposite){

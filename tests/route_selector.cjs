@@ -78,7 +78,7 @@ let socket;
     })()`),[id,id,true,true]);
     const other=id==='1_107'?'1_123':'1_107';
     const pairState=()=>evaluate(`[
-      document.querySelector('.selected-stop-ring').parentElement.dataset.boardingId,
+      document.querySelector('.stop-marker[aria-pressed=true]').dataset.boardingId,
       document.querySelector('.opposite-stop-ring').parentElement.dataset.boardingId,
       document.querySelector('.paired-tick').dataset.boardingId,
       document.querySelector('#boarding-pair [aria-pressed=true]').dataset.boardingId,

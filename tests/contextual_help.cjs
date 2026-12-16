@@ -52,11 +52,17 @@ let socket;
         document.getElementById('frontage-nearest').textContent,
         document.getElementById('frontage-position').value,
         marker?.dataset.boardingId===tick?.dataset.boardingId,
-        !!marker?.querySelector('.selected-stop-ring'),
+        !!document.querySelector('.route-start .selected-stop-ring'),
         pulses.map(a=>a.effect.getTiming().iterations)
       ];
     })()`);
     assert.deepEqual(opening,['Occidental Mall','Occidental Mall','0',true,true,mobile?[]:[2,2]]);
+    await sleep(3000);
+    assert.deepEqual(await evaluate(`[
+      !!document.querySelector('.route-start,.selected-stop-ring,.show-start'),
+      getComputedStyle(document.querySelector('.stop-marker[aria-pressed=true] .stop-symbol')).fill,
+      document.getElementById('frontage-nearest').textContent
+    ]`),[false,'rgb(23, 63, 87)','Occidental Mall']);
     const cue=await evaluate(`(()=>{
       const slider=document.getElementById('frontage-position');
       const reverse=document.getElementById('frontage-reverse');
@@ -78,7 +84,7 @@ let socket;
     await evaluate(`document.getElementById('frontage-reverse').click();document.querySelectorAll('.frontage-stop')[3].click()`);
     const selected=await evaluate(`document.getElementById('stop').value`);
     assert.ok(selected);
-    assert.ok(await evaluate(`!document.querySelector('.route-start')&&document.querySelector('.selected-stop-ring').parentElement.dataset.stopId===document.getElementById('stop').value`));
+    assert.ok(await evaluate(`!document.querySelector('.selected-stop-ring')&&document.querySelector('.stop-marker[aria-pressed=true]').dataset.stopId===document.getElementById('stop').value`));
     const camera=await evaluate(`document.getElementById('map').getAttribute('viewBox')`);
     const position=await evaluate(`document.getElementById('frontage-position').value`);
     assert.equal(await evaluate(`document.getElementById('mobile-detail-panel').hidden`),true,'single stop tap is selection only');

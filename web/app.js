@@ -393,11 +393,12 @@ if (typeof document !== 'undefined') {
     const info=catalog.find(r=>r.route_id===data?.routeId);
     return data?.routeId==='23_102638' ? 'First Hill Streetcar · 96' : (info?.name && /^\d+$/.test(info.name) ? 'Route '+info.name : info?.name) || data?.routeName || '';
   }
-  async function connect(route, sourceStop) {
+  async function connect(connection) {
     if (busy) return;
-    const previous=snapshot(), origin=sourceStop || data.stops.find(s=>s.id===selected);
-    $('route').value=route;
-    await load(false,{origin, previous});
+    const previous=snapshot();
+    $('route').value=connection.routeId;
+    // The transfer cache orders shared boarding stops first, then nearest stops.
+    await load(false,{origin:connection.source,previous,boardingId:connection.boardingLocations?.[0]?.id});
   }
   async function loadDepartures() {
     if (!selected || busy) return;
@@ -594,7 +595,7 @@ if (typeof document !== 'undefined') {
         button.addEventListener('blur',clear);
         button.addEventListener('pointerenter',describe);
         button.addEventListener('pointerleave',clear);
-        button.addEventListener('click',()=>connect(connection.routeId,connection.source));
+        button.addEventListener('click',()=>connect(connection));
         buttons.append(button);
       }
     }
@@ -704,10 +705,7 @@ if (typeof document !== 'undefined') {
     const route = $('route').value || '23_102638';
     const oldScale=routeMap.scale;
     const oldView=[...routeMap.view];
-    const center=data?routeMap.inverse(oldView[0]+oldView[2]/2,oldView[1]+oldView[3]/2):null;
-    const riding=data&&Number(frontageLens.slider.value)>0;
-    const oldPosition=riding&&frontageLens.profile?profilePosition(frontageLens.profile,Number(frontageLens.slider.value)/1000):null;
-    const handoff=transition?.origin?transition:!refresh&&data&&route!==data.routeId?{origin:oldPosition||data.stops.find(s=>s.id===selected)||(center?{x:center[0],y:center[1]}:null)}:null;
+    const handoff=transition?.origin?transition:null;
     const url = refresh ? `/api/refresh?route=${encodeURIComponent(route)}&source=${$('source').value}` : `/api/data?route=${encodeURIComponent(route)}`;
     try {
       // A source refresh can affect multiple corridors, so invalidate all entries.
@@ -718,7 +716,7 @@ if (typeof document !== 'undefined') {
         if (!response.ok) throw new Error(payload.error || 'Unable to load route.');
         return payload;
       });
-      const opening = !data && !transition && !refresh;
+      const startAtTerminus = !transition && !refresh;
       const changed = !data || data.routeId !== result.routeId;
       const displayNames=stopDisplayNames(result.stops);
       for (const stop of result.stops) { stop.fullName=stop.name; stop.name=displayNames[stop.id]; }
@@ -757,17 +755,20 @@ if (typeof document !== 'undefined') {
         navigation.push(transition.previous);
       } else if (!refresh) navigation.length=0;
       makeMap(transition?.restore?{fraction:transition.restore.fraction,directionId:transition.restore.controls.direction}:handoff);
-      // Only select a boarding occurrence at the slider's actual starting step.
-      // A handoff or Back already has its own position and selection.
-      const first=opening && frontageLens.profile?.stops[0];
-      if(first && Math.round(1000*first.distanceFeet/frontageLens.profile.lengthFeet)===0){
-        const stop=data.stops.find(s=>s.oba_stop_ids.includes(first.id));
-        if(stop){selected=stop.id;selectedBoardingId=first.id;}
+      if(startAtTerminus){
+        const profile=frontageLens.profile;
+        const first=profile?.stops[0];
+        if(first){
+          selected=data.stops.find(s=>s.oba_stop_ids.includes(first.id))?.id||'';
+          selectedBoardingId=first.id;
+          frontageLens.preview(first.distanceFeet/profile.lengthFeet,false);
+        }else{
+          selected=data.directions?.[0]?.stopOrder?.[0]||'';
+        }
       }
       if(transition?.restore)selectedBoardingId=transition.restore.boardingId;
       if(transition?.restore?.profileId){frontageLens.path.value=transition.restore.profileId;frontageLens.showPath({fraction:transition.restore.fraction});}
       render();
-      if(opening && selectedBoardingId)routeMap.showStart(first.name);
       if (transition?.restore) { routeMap.view=[...transition.restore.view]; routeMap.setView(); }
       else if(handoff&&frontageLens.handoffPoint){
         const point=frontageLens.handoffPoint,[x,y]=routeMap.xy([point.x,point.y]);
@@ -775,6 +776,11 @@ if (typeof document !== 'undefined') {
         routeMap.view=[x-width/2,y-height/2,width,height];routeMap.setView();
       }
       else if (transition?.origin && selected) routeMap.focusStop(selected);
+      if(selected && (startAtTerminus||handoff&&!handoff.contextual)){
+        const position=frontageLens.profile&&frontageLens.indexStop;
+        const stop=data.stops.find(s=>s.id===selected);
+        if(stop?.oba_stop_ids.includes(position?.id))routeMap.showArrival(position.name,frontageLens.slider);
+      }
       document.dispatchEvent(new CustomEvent('route-loaded',{detail:{routeId:data.routeId}}));
       $('status').textContent = `${refresh ? 'Data refreshed. ' : ''}${data.stops.length} physical stops.`;
     } catch (error) {

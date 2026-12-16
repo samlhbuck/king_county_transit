@@ -161,6 +161,17 @@ let socket;
   for(let i=0;i<200;i++){if(await evaluate(`!document.getElementById('route').disabled`))break;await sleep(100);}
   assert.equal(await evaluate(`document.getElementById('route').value`),'1_100039');
   assert.equal(await evaluate(`document.getElementById('stop').value`),expectedTransferStop);
+  assert.ok(await evaluate(`(()=>{
+    const marker=document.querySelector('.stop-marker[aria-pressed=true]');
+    const cue=document.querySelector('.route-start');
+    const slider=document.getElementById('frontage-position');
+    const track=slider.parentElement;
+    const pulseX=parseFloat(getComputedStyle(track,'::after').left);
+    const thumbX=8+(track.clientWidth-16)*Number(slider.value)/1000;
+    return cue?.getAttribute('transform')===marker.getAttribute('transform')&&
+      cue.querySelector('text').textContent===document.getElementById('frontage-nearest').textContent&&
+      (matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(pulseX-thumbX)<1);
+  })()`),'arrival cue matches the receiving stop and slider thumb');
   assert.ok(await evaluate(`Number(document.getElementById('frontage-position').value)>0`),'transfer initializes scrubber at geographic handoff');
   assert.ok(await evaluate(`document.querySelector('.route-progress').getAttribute('d').includes('L')`),'route filled up to handoff');
   assert.match(await evaluate(`document.getElementById('map-route-title').textContent`),/14/);
@@ -192,6 +203,12 @@ let socket;
       await sleep(100);
     }
     assert.ok(loaded, `route ${routeId} should load`);
+    assert.ok(await evaluate(`(()=>{
+      const first=document.querySelector('.frontage-stop');
+      return first?.getAttribute('aria-pressed')==='true'&&
+        document.querySelector('.stop-marker[aria-pressed=true]')?.dataset.boardingId===first.dataset.boardingId&&
+        Math.round(parseFloat(first.style.left)*10)===Number(document.getElementById('frontage-position').value);
+    })()`),'ordinary choice starts at the first boarding stop of '+routeId);
     assert.equal(await evaluate(`document.getElementById('route').value`), routeId);
     assert.ok(await evaluate(`new Set(Array.from(document.querySelectorAll('.stop-marker'),node=>node.dataset.stopId)).size >= ${minimumStops}`));
     assert.equal(await evaluate(`document.getElementById('status').classList.contains('error')`), false);
