@@ -222,9 +222,12 @@ if(typeof window!=='undefined')window.FrontageLens=class{
     const first=profile.stops[0],last=profile.stops.at(-1);
     document.getElementById('frontage-endpoints').textContent=first&&last?`${first.name} → ${last.name}`:'Start → End';
     const nearest=handoff?.origin?nearestProfilePosition(profile,handoff.origin):null;
-    const fraction=handoff?.fraction??(nearest&&(handoff?.contextual||nearest.gap<=2000)?nearest.fraction:0);
-    this.preview(fraction,false);
-    this.handoffPoint=nearest&&(handoff?.contextual||nearest.gap<=2000)?profilePosition(profile,fraction):null;
+    // Nearby results refer to a boarding occurrence, not just the closest line segment.
+    const boarding=handoff?.boardingId && profile.stops.find(s=>s.id===handoff.boardingId);
+    const projection=nearest&&(handoff?.contextual||nearest.gap<=2000)?nearest:null;
+    const fraction=boarding?boarding.distanceFeet/profile.lengthFeet:projection?.fraction;
+    this.preview(handoff?.fraction??fraction??0,false);
+    this.handoffPoint=fraction!=null?this.position:null;
   }
   reverse(){
     if(!this.opposite)return;

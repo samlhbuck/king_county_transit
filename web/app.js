@@ -241,13 +241,13 @@ if (typeof document !== 'undefined') {
     explore:async(id,origin)=>{if(busy||!catalog.some(r=>r.route_id===id))return false;const previous=snapshot();$('route').value=id;await load(false,{origin,previous,contextual:true});return data?.routeId===id;}
   });
   const mobileRides = new window.MobileRides();
-  new window.OriginPicker(routeMap, async (route, origin, boardingId, directionId) => {
+  new window.OriginPicker(routeMap);
+  async function chooseNearby(route,stop){
     if(busy || !data)return;
-    document.getElementById('origin-dialog').close();
     const previous=snapshot();
     $('route').value=route;
-    await load(false,{origin,previous,boardingId,directionId});
-  });
+    await load(false,{origin:originPoint(stop.lat,stop.lon),previous,boardingId:stop.id});
+  }
   $('desktop-transfers').addEventListener('click',()=>{
     mobileRides.setMode('details');
     $('transfers').scrollIntoView({block:'center'});
@@ -795,7 +795,7 @@ if (typeof document !== 'undefined') {
       catalog.sort((a, b) => (a.name || a.route_id).localeCompare(b.name || b.route_id, undefined, {numeric: true}));
       $('route').replaceChildren(...catalog.map(r => new Option(`${r.name || r.route_id} · ${r.description || r.long_name || r.route_id}`, r.route_id)));
       $('route').value = '23_102638';
-      new window.MobileRoutePicker(catalog,routeMap);
+      new window.MobileRoutePicker(catalog,routeMap,chooseNearby);
       await load();
     } catch (error) { $('status').className = 'error'; $('status').textContent = error.message; }
   })();

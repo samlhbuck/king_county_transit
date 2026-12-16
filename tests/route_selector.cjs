@@ -59,6 +59,24 @@ let socket;
   assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),'no horizontal overflow');
   assert.ok(await evaluate(`document.getElementById('map').getBoundingClientRect().height>150`),'map visible');
   const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('/tmp/route-selector.png',Buffer.from(shot.data,'base64'));
+  // Same physical intersection, different directional boarding stops.
+  for(const [latitude,longitude,id] of [[47.615696,-122.309723,'1_107'],[47.615521,-122.310516,'1_123']]){
+    await evaluate(`navigator.geolocation.getCurrentPosition=ok=>ok({coords:{latitude:${latitude},longitude:${longitude},accuracy:10}});
+      document.querySelector('.route-sources button').click()`);
+    const result=`[...document.querySelectorAll('.mobile-route-picker>div:last-child button')].find(b=>b.textContent.startsWith('G Line')&&b.textContent.endsWith('0 m'))`;
+    for(let i=0;i<100&&!await evaluate(`!!(${result})`);i++)await sleep(50);
+    await evaluate(`(${result}).click()`);
+    for(let i=0;i<300&&await evaluate("document.getElementById('route').disabled");i++)await sleep(100);
+    assert.equal(await evaluate("document.getElementById('route').value"),'1_102745');
+    assert.deepEqual(await evaluate(`(()=>{
+      const marker=document.querySelector('.stop-marker[aria-pressed=true]');
+      const box=marker.getBoundingClientRect();
+      const tick=document.querySelector('.frontage-stop[aria-pressed=true]');
+      return [marker.dataset.boardingId,tick.dataset.boardingId,
+        Math.round(parseFloat(tick.style.left)*10)===Number(document.getElementById('frontage-position').value),
+        Math.abs(box.x+box.width/2-innerWidth/2)<25&&Math.abs(box.y+box.height/2-innerHeight/2)<25];
+    })()`),[id,id,true,true]);
+  }
   assert.deepEqual(exceptions,[]);
   console.log('Route selector: nearby sources, preserved route/viewport, cancellation and mobile layout passed');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});

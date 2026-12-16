@@ -26,8 +26,8 @@ function nearbyRouteOptions(stops,origin){
 }
 if(typeof module!=='undefined')module.exports={originPoint,originDistance,nearbyBoardingStops,nearbyRouteOptions};
 if(typeof window!=='undefined')window.OriginPicker=class{
-  constructor(map,chooseRoute){
-    this.map=map;this.chooseRoute=chooseRoute;this.version=0;
+  constructor(map){
+    this.map=map;this.version=0;
     this.status=document.getElementById('origin-status');this.results=document.getElementById('origin-results');
     this.locate=document.getElementById('use-location');this.clear=document.getElementById('clear-origin');
     this.locate.addEventListener('click',()=>this.locateUser());
@@ -92,11 +92,16 @@ if(typeof window!=='undefined')window.OriginPicker=class{
 };
 
 function rankedRoutes(catalog,stops,origin,query=''){
-  const distances=new Map();
-  if(origin)for(const stop of stops){const d=originDistance(origin,stop);for(const id of stop.routes||[])distances.set(id,Math.min(distances.get(id)??Infinity,d));}
+  const nearest=new Map();
+  if(origin)for(const stop of stops){
+    const distance=originDistance(origin,stop);
+    for(const id of stop.routes||[]){
+      if(distance<(nearest.get(id)?.distance??Infinity))nearest.set(id,{stop,distance});
+    }
+  }
   const term=query.trim().toLowerCase();
   return catalog.filter(r=>!term||[r.name,r.description,r.long_name,r.route_id].join(' ').toLowerCase().includes(term))
-    .map(r=>({...r,distance:distances.get(r.route_id)??Infinity}))
+    .map(r=>({...r,distance:Infinity,...nearest.get(r.route_id)}))
     .sort((a,b)=>(term?Number(b.name?.toLowerCase()===term)-Number(a.name?.toLowerCase()===term):0)||(a.distance-b.distance)||(a.name||a.route_id).localeCompare(b.name||b.route_id,undefined,{numeric:true}));
 }
 if(typeof module!=='undefined')module.exports.rankedRoutes=rankedRoutes;
@@ -107,7 +112,7 @@ class RecentRoutes {
 }
 if(typeof module!=='undefined')module.exports.RecentRoutes=RecentRoutes;
 if(typeof window!=='undefined')window.MobileRoutePicker=class{
-  constructor(catalog,map){
+  constructor(catalog,map,chooseNearby){
     this.catalog=catalog;this.map=map;this.stops=[];
     const native=document.getElementById('route');
     this.root=document.createElement('details');this.root.className='mobile-route-picker';
@@ -151,7 +156,9 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     this.choose=route=>{
       if(native.disabled)return;
       this.search.blur();this.root.open=false;this.search.value='';
-      native.value=route.route_id;native.dispatchEvent(new Event('change'));this.render();
+      if(route.stop && route.distance<=1000)chooseNearby(route.route_id,route.stop);
+      else{native.value=route.route_id;native.dispatchEvent(new Event('change'));}
+      this.render();
       if(window.matchMedia('(max-width:650px)').matches)window.scrollTo({top:0,left:0,behavior:'instant'});
     };
     this.render=()=>{
@@ -161,7 +168,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
       const routes=rankedRoutes(catalog,this.stops,origin,query).filter(r=>query||!origin||r.distance<=1000);
       this.note.textContent=query?`${routes.length} matching routes`:origin?(routes.length?'Nearest 10 within 1 km · straight-line distance':'No cached routes within 1 km. Choose another point or search all routes.'):'All routes · type to search';
       this.recent.replaceChildren();
-      const recent=this.history.choices(native.value).map(id=>catalog.find(r=>r.route_id===id)).filter(Boolean);
+      const recent=this.history.choices(native.value).map(id=>routes.find(r=>r.route_id===id)||catalog.find(r=>r.route_id===id)).filter(Boolean);
       this.recent.hidden=!recent.length;
       if(recent.length){
         const title=document.createElement('p');title.textContent='Recent routes';this.recent.append(title);
