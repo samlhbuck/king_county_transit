@@ -374,3 +374,45 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
  .profile-collapsed .frontage-toolbar{display:none}
 }
 #frontage-length{white-space:nowrap;flex:none}
+
+#desktop-details-toggle,#desktop-transfers{display:none}
+@media(width > 650px){
+  body{overflow:hidden;height:100dvh}
+  body>header,body>footer,.map-hint{display:none}
+  main{padding:0}
+  .map-wrap{position:fixed;inset:0}
+  #map{height:100%;width:100%}
+  .route-tools,#desktop-details,#frontage-lens{
+    position:fixed;background:#fffffff5;border:1px solid #c8d4cb;
+    border-radius:12px;box-shadow:0 3px 16px #173c3024;z-index:10
+  }
+  .route-tools{top:12px;left:12px;width:min(540px,calc(100vw - 96px));padding:6px;
+    flex-flow:row nowrap;align-items:flex-start;gap:6px;z-index:20}
+  .route-tools>button{white-space:nowrap;min-height:42px}
+  #desktop-details-toggle{display:block}
+  #desktop-details-toggle[aria-expanded=true]{color:white;background:#204f40}
+  .mobile-route-picker{flex:1;min-width:0;max-height:70dvh;overflow:auto;overscroll-behavior:contain}
+  .mobile-route-picker>summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:42px}
+  .route-tools .mobile-route-picker>summary{font-size:16px;line-height:24px;padding:9px 10px;color:#204f40}
+  .route-tools .mobile-route-picker>summary:hover{background:#edf4ef;border-radius:6px}
+  .map-framing{top:78px;left:12px}
+  #desktop-details{top:124px;left:12px;bottom:180px;width:min(500px,calc(100vw - 100px));
+    overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:8px}
+  #desktop-details .workspace{display:block}
+  #desktop-details .map-panel,#desktop-details aside{position:static;max-height:none}
+  #desktop-details .summary-heading,#desktop-details .summary-toggle{flex-wrap:wrap}
+  #desktop-details .summary-body,#desktop-details #transfer-lens{display:block}
+  #desktop-details #transfers{flex-wrap:wrap;max-height:120px;overflow:auto}
+  #desktop-transfers{display:block;position:absolute;left:112px;top:8px;width:126px;
+    min-height:32px;padding:4px;font-size:13px;font-variant-numeric:tabular-nums}
+  #frontage-lens{bottom:24px;left:50%;transform:translateX(-50%);width:min(960px,calc(100vw - 150px));padding:8px 16px}
+  #profile-lens-mode{position:absolute;top:8px;left:16px}
+  #project-floating-card{bottom:184px}
+  #status{position:fixed;top:124px;left:12px;z-index:22;background:white;padding:8px;border-radius:6px}
+  body:not(.route-loading) #status:not(.error){display:none}
+  #context-route-preview{top:124px}
+  @media(max-height:480px){
+    #desktop-details{top:72px;bottom:12px;z-index:19}
+    #frontage-lens{bottom:6px}
+  }
+}

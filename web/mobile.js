@@ -99,7 +99,7 @@ if(typeof window!=='undefined')window.MobileRides=class{
     document.addEventListener('route-stop-inspect',e=>{if(this.media.matches){this.focusContext=e.detail;this.setDetailLevel(1);this.setMode('details');this.detailPanel.tabIndex=-1;this.detailPanel.setAttribute('aria-label',`Stop details: ${e.detail.stop.name}`);this.detailPanel.focus({preventScroll:true});}});
     this.detailPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();this.setMode('map');document.getElementById('open-guide').focus({preventScroll:true});}});
     document.getElementById('map').addEventListener('click',e=>{if(this.media.matches&&this.mode==='details'&&!e.target.closest('[role=button]'))this.setMode('map');});
-    document.addEventListener('project-card-open',()=>{if(this.media.matches)this.setMode('map');});
+    document.addEventListener('project-card-open',()=>{if(this.media.matches||this.mode==='details')this.setMode('map');});
     const stripToggle=document.createElement('button');stripToggle.id='mobile-strip-toggle';stripToggle.textContent='Hide profile';stripToggle.setAttribute('aria-expanded','true');
     stripToggle.addEventListener('click',()=>{const collapsed=document.body.classList.toggle('profile-collapsed');stripToggle.textContent=collapsed?'Show profile':'Hide profile';stripToggle.setAttribute('aria-expanded',String(!collapsed));});document.getElementById('frontage-lens').prepend(stripToggle);
     const profile=document.getElementById('frontage-lens');
@@ -108,6 +108,30 @@ if(typeof window!=='undefined')window.MobileRides=class{
       const height=entry.target.getBoundingClientRect().height;
       if(height)document.body.style.setProperty('--mobile-profile-height',`${height}px`);
     }).observe(profile,{box:'border-box'});
+    this.dashboard=document.getElementById('dashboard');
+    this.desktopPanel=document.createElement('section');
+    this.desktopPanel.id='desktop-details';
+    this.desktopPanel.setAttribute('aria-label','Route details');
+    this.desktopToggle=document.getElementById('desktop-details-toggle');
+    this.desktopToggle.addEventListener('click',()=>{
+      this.setMode(this.mode==='details'?'map':'details');
+      if(this.mode==='details'){
+        this.desktopPanel.scrollTop=0;
+        this.desktopPanel.focus({preventScroll:true});
+      }
+    });
+    this.desktopPanel.tabIndex=-1;
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!this.media.matches&&this.mode==='details'&&
+         !event.defaultPrevented&&!document.querySelector('dialog[open],#explore-guide:not([hidden])')){
+        this.setMode('map');
+        this.desktopToggle.focus({preventScroll:true});
+      }
+    });
+    this.mapWrap=document.querySelector('.map-wrap');
+    this.profile=profile;
+    this.mapAnchor=document.createComment('map and profile');
+    this.mapWrap.before(this.mapAnchor);
     this.setDetailLevel(1);
     this.media.addEventListener('change'  ,()=>this.update());this.update();
   }
@@ -129,10 +153,21 @@ if(typeof window!=='undefined')window.MobileRides=class{
     // Reparent only when crossing the desktop/mobile breakpoint. Repeatedly
     // moving focused panels can trigger browser focus scrolling and keyboard churn.
     if(this.layoutMobile!==mobile){
-    for(const {node,anchor} of this.detailNodes){if(mobile)this.scrollBody.append(node);else anchor.after(node);}
-    if(mobile){this.scrollBody.append(this.filters);document.body.append(this.routeTools);document.getElementById('route-summary').append(this.departures);}else{this.filtersAnchor.after(this.filters);this.toolsAnchor.after(this.routeTools);this.departuresAnchor.after(this.departures);}
-    this.layoutMobile=mobile;
+      // Keep the map and profile outside the desktop scroll container.
+      if(mobile&&this.desktopPanel.isConnected){
+        this.desktopPanel.replaceWith(...this.desktopPanel.childNodes);
+        this.mapAnchor.after(this.mapWrap,this.profile);
+      }
+      for(const {node,anchor} of this.detailNodes){if(mobile)this.scrollBody.append(node);else anchor.after(node);}
+      if(mobile){this.scrollBody.append(this.filters);document.body.append(this.routeTools);document.getElementById('route-summary').append(this.departures);}else{this.filtersAnchor.after(this.filters);this.toolsAnchor.after(this.routeTools);this.departuresAnchor.after(this.departures);}
+      if(!mobile){
+        this.desktopPanel.append(...this.dashboard.childNodes);
+        this.dashboard.append(this.mapWrap,this.profile,this.desktopPanel);
+      }
+      this.layoutMobile=mobile;
     }
+    this.desktopPanel.hidden=mobile||this.mode!=='details';
+    this.desktopToggle.setAttribute('aria-expanded',String(!this.desktopPanel.hidden));
     document.body.dataset.mobileMode=this.mode;
     if(mobile){this.cardHeader.prepend(this.stopNavigation);this.refreshConnections();}
     else{this.connectionList.hidden=true;this.navigationAnchor.after(this.stopNavigation);this.transfersAnchor.after(this.transfers);}

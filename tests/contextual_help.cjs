@@ -87,9 +87,17 @@ let socket;
     await evaluate(`document.getElementById('frontage-position').dispatchEvent(new Event('change'));document.getElementById('frontage-scrub-hit').scrollIntoView({block:'center'});`);
     const hit=await evaluate(`(()=>{const r=document.getElementById('frontage-scrub-hit').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};})()`);
     assert.equal(hit.height,44);
-    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x+hit.width*.2,y:hit.y+30,button:'left',buttons:1,clickCount:1});
+    // Stop ticks have priority over the expanded hit area. Use a gap between ticks.
+    const fraction=await evaluate(`(()=>{
+      const target=document.getElementById('frontage-scrub-hit'),r=target.getBoundingClientRect();
+      for(let i=20;i<=35;i++){
+        if(document.elementFromPoint(r.x+r.width*i/100,r.y+30)===target)return i/100;
+      }
+    })()`);
+    assert.ok(fraction,'lower scrub surface reachable between stops');
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x+hit.width*fraction,y:hit.y+30,button:'left',buttons:1,clickCount:1});
     const start=Number(await evaluate(`document.getElementById('frontage-position').value`));
-    assert.ok(Math.abs(start-200)<5,'lower invisible hit area starts a scrub');
+    assert.ok(Math.abs(start-fraction*1000)<5,'lower invisible hit area starts a scrub');
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:hit.x+hit.width*.8,y:hit.y-25,button:'left',buttons:1});
     await sleep(100);
     assert.ok(Number(await evaluate(`document.getElementById('frontage-position').value`))>750,'pointer capture retains off-track drag: '+await evaluate(`JSON.stringify({value:document.getElementById('frontage-position').value,width:innerWidth,capture:document.getElementById('frontage-scrub-hit').hasPointerCapture(1),rect:document.getElementById('frontage-strip').getBoundingClientRect().toJSON()})`));

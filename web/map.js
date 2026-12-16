@@ -348,6 +348,12 @@ if (typeof window !== 'undefined') window.RouteMap = class {
         else if(r.top<=top && r.bottom>top)top=r.bottom+12;
       }
     }
+    else{
+      const controls=document.querySelector('.map-framing');
+      const profile=document.getElementById('frontage-lens');
+      if(controls)top=Math.max(top,controls.getBoundingClientRect().bottom+12);
+      if(profile?.offsetHeight)bottom=Math.min(bottom,profile.getBoundingClientRect().top-12);
+    }
     if(bottom-top<80){top=rect.top+rect.height*.25;bottom=rect.bottom-rect.height*.25;}
     const inverse=this.node.getScreenCTM().inverse();
     const a=new DOMPoint(rect.left+rect.width*.2,top+(bottom-top)*.2).matrixTransform(inverse);

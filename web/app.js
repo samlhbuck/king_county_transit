@@ -167,7 +167,12 @@ if (typeof document !== 'undefined') {
     if(!stop)return;
     closeGuide();
     document.dispatchEvent(new CustomEvent('route-stop-inspect',{detail:{map:routeMap,stop,preserveView:true}}));
-    if(!mobileRides.media.matches){const panel=document.querySelector('.workspace > aside');panel.id='stop-details';panel.tabIndex=-1;panel.focus({preventScroll:true});}
+    if(!mobileRides.media.matches){
+      mobileRides.setMode('details');
+      const panel=document.querySelector('.workspace > aside');
+      panel.id='stop-details';panel.tabIndex=-1;panel.focus({preventScroll:true});
+      panel.scrollIntoView({block:'start'});
+    }
     $('open-guide').setAttribute('aria-controls',mobileRides.media.matches?'mobile-detail-panel':'stop-details');
     $('open-guide').setAttribute('aria-expanded','true');
   }
@@ -196,7 +201,7 @@ if (typeof document !== 'undefined') {
     const project=selectedProject&&$('project-floating-card')&&data?.projects.find(p=>p.SourcePermitNumbers===selectedProject);
     if(project){routeMap.openProjectCard(project,true,true);return;}
     if(explicitStop&&explicitStop===selected){
-      if(mobileRides.media.matches&&mobileRides.mode==='details'){mobileRides.setMode('map');return;}
+      if(mobileRides.mode==='details'){mobileRides.setMode('map');return;}
       inspectStop();return;
     }
     showGuide();
@@ -243,6 +248,11 @@ if (typeof document !== 'undefined') {
     const previous=snapshot();
     $('route').value=route;
     await load(false,{origin,previous,boardingId,directionId});
+  });
+  $('desktop-transfers').addEventListener('click',()=>{
+    mobileRides.setMode('details');
+    $('transfers').scrollIntoView({block:'center'});
+    $('transfers').querySelector('button:not(:disabled)')?.focus({preventScroll:true});
   });
   const frontageLens = new window.FrontageLens(routeMap, (boardingId, pathName, options={}) => {
     if(options.fromScrub){explicitStop='';closeGuide();if(mobileRides.mode==='details')mobileRides.setMode('map');}
@@ -345,7 +355,7 @@ if (typeof document !== 'undefined') {
     render();
     if(project)routeMap.highlightProject(project, fromRow);
     else $('map-project-info').replaceChildren();
-    if (fromRow && !mobileRides.media.matches) $('map').scrollIntoView({block:'center',behavior:'smooth'});
+    if (fromRow && project && !mobileRides.media.matches) routeMap.openProjectCard(project);
   }
   function snapshot() {
     return {route:data.routeId, stop:selected, boardingId:selectedBoardingId, project:selectedProject, view:[...routeMap.view],
@@ -573,9 +583,12 @@ if (typeof document !== 'undefined') {
         if(!connections.has(connection.routeId))connections.set(connection.routeId,{...connection,source});
       }
     }
+    $('desktop-transfers').textContent='Transfers · '+connections.size;
+    $('desktop-transfers').disabled=!connections.size;
     for(const connection of connections.values()){
       const button=el('button',connection.name,'connection-route');
-      button.disabled=busy || !catalog.some(r=>r.route_id===connection.routeId);
+      // This render runs before load() clears busy. connect() guards in-flight loads.
+      button.disabled=!catalog.some(r=>r.route_id===connection.routeId);
       button.dataset.routeId=connection.routeId;
       button.setAttribute('aria-label',`Explore ${connection.name}`);
       button.title=`${connection.source.name} · ${connection.sameStop?'Same boarding stop':connection.distanceFeet+' ft straight-line; walking access unverified'}`;

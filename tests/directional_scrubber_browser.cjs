@@ -46,6 +46,57 @@ let socket;
     }
     throw new Error('Timed out waiting for '+expression);
   };
+  async function checkDesktopLayout(){
+    const bounds=()=>evaluate(`['#map','.map-wrap','#frontage-position'].map(selector=>{
+      const {x,y,width,height}=document.querySelector(selector).getBoundingClientRect();
+      return [x,y,width,height];
+    })`);
+    const click=id=>evaluate(`document.getElementById('${id}').click()`);
+    for(const [width,height] of [[760,520],[1440,1000]]){
+      await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await sleep(150);
+      const initial=await bounds();
+      assert.deepEqual(initial.slice(0,2),Array(2).fill([0,0,width,height]));
+      await evaluate("document.querySelector('.mobile-route-picker').open=true");
+      assert.deepEqual(await bounds(),initial);
+      await click('desktop-details-toggle');
+      assert.ok(await evaluate("document.querySelector('#desktop-details').scrollHeight>document.querySelector('#desktop-details').clientHeight"));
+      await evaluate("document.querySelector('#desktop-details').scrollTop=500");
+      assert.deepEqual(await bounds(),initial);
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
+      assert.ok(await evaluate("document.querySelector('#desktop-details').hidden&&document.activeElement.id==='desktop-details-toggle'"));
+      await click('profile-lens-mode');
+      assert.deepEqual((await bounds()).slice(0,2),initial.slice(0,2));
+      await click('profile-lens-mode');
+    }
+    for(const reverse of [false,true]){
+      if(reverse)await click('frontage-reverse');
+      const fraction=await evaluate("testLens.profile.stops.find(s=>/yesler/i.test(s.name)).distanceFeet/testLens.profile.lengthFeet");
+      for(const ride of [false,true]){
+        await click('frontage-ride');
+        assert.equal(await evaluate('testMap.rideFollow'),ride);
+        const initial=await bounds(),[left,top,width,height]=initial[2];
+        const camera=await evaluate('testMap.view');
+        const samples=[];
+        for(let i=-4;i<=4;i++){
+          const x=left+width*(fraction+i*.012),y=top+height/2;
+          await send('Input.dispatchMouseEvent',{type:i===-4?'mousePressed':'mouseMoved',x,y,button:'left',buttons:1,clickCount:1});
+          await sleep(40);
+          samples.push(await evaluate('Number(testLens.slider.value)'));
+          assert.deepEqual(await bounds(),initial,'map and slider remain stationary through Yesler');
+          if(!ride)assert.deepEqual(await evaluate('testMap.view'),camera);
+          if(i===4)await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});
+        }
+        assert.ok(samples.every((n,i)=>!i||n>samples[i-1]),JSON.stringify(samples));
+        assert.ok(await evaluate("document.querySelector('#desktop-details').hidden"));
+        await click('desktop-transfers');
+        assert.ok(await evaluate("document.activeElement.matches('#transfers button')"));
+        assert.deepEqual(await bounds(),initial);
+        await click('desktop-details-toggle');
+        console.log('Yesler desktop drag',{reverse,ride,samples});
+      }
+    }
+  }
   for(const [width,height,mobile] of [[1440,1000,false],[390,844,true]]){
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
     const label=mobile?'mobile':'desktop';
@@ -99,6 +150,7 @@ let socket;
       assert.ok(ride.rendered>=1);
       if(mode)assert.equal(ride.rendered,ride.eligible);
       else assert.ok(ride.rendered>=ride.previous);
+      if(!mobile)await checkDesktopLayout();
       await evaluate(`loadRoute('1_100249')`);
       await waitFor(`testMap.data.routeId==='1_100249'&&!document.body.classList.contains('route-loading')`);
       await evaluate(`testMap.fit();window.fitView=[...testMap.view];
