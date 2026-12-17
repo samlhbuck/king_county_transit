@@ -345,6 +345,10 @@ let socket;
       return [b.textContent,{point:{x:r.x+r.width/2,y:r.y+r.height/2},...b.dataset}];
     }))`);
     assert.ok(badges['1 Line']&&badges['2 Line']&&badges['G Line']);
+    assert.equal(await evaluate("document.querySelectorAll('.nearby-link-pair > .nearby-route').length"),2);
+    assert.equal(badges['1 Line'].stop,badges['2 Line'].stop);
+    assert.equal(badges['1 Line'].point.y,badges['2 Line'].point.y);
+    assert.ok(badges['1 Line'].point.x<badges['2 Line'].point.x);
     for(const name of ['1 Line','2 Line','G Line']){
       await touch('touchMove',badges[name].point);
       await sleep(80);

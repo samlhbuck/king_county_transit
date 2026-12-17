@@ -38,3 +38,19 @@ console.log('Route deduplication, destination choices, unknown directions and di
  assert.equal(history.choices('6').length,5);
  console.log('Recent routes: successful-view ordering, deduplication and five previous choices passed');
 }
+
+{
+  const {nearbyColor,nearbyBadgeGroups}=require('../web/location.js');
+  const one={name:'1 Line',stop:{id:'north'},distance:60};
+  const two={name:'2 Line',stop:{id:'north'},distance:60};
+  const bus={name:'2',stop:{id:'north'},distance:60};
+  assert.deepEqual(nearbyBadgeGroups([two,bus,one]),[[one,two],[bus]]);
+  const other={...two,stop:{id:'south'}};
+  assert.deepEqual(nearbyBadgeGroups([one,other]),[[one],[other]]);
+  const distances=[60,200,400,600,800,1200];
+  const colors=new Set(distances.map(distance=>nearbyColor({...bus,distance})));
+  assert.equal(colors.size,distances.length);
+  assert.ok(!colors.has(nearbyColor(one)));
+  for(const distance of distances)assert.equal(nearbyColor({...two,distance}),nearbyColor(one));
+  console.log('Shared Link platform grouping and reserved color passed.');
+}

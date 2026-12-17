@@ -202,7 +202,7 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
         const button=document.createElement('button');button.type='button';
         button.textContent=[route.name||route.route_id,route.description||route.long_name,Number.isFinite(route.distance)?routeUnits.shortMeters(route.distance):null].filter(Boolean).join(' · ');
         if(this.preview&&this.source==='me'&&origin&&!query){
-          button.style.borderLeft='5px solid '+nearbyColor(route.distance);
+          button.style.borderLeft='5px solid '+nearbyColor(route);
         }
         button.setAttribute('aria-pressed',String(native.value===route.route_id));
         button.addEventListener('click',()=>this.choose(route));this.list.insertBefore(button,radius);
@@ -223,19 +223,34 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
   }
 };
 
-// Fixed straight-line distances keep a route's color stable as the radius changes.
-function nearbyColor(meters){
-  if(meters<=125)return '#006846';
-  if(meters<=250)return '#007579';
-  if(meters<=500)return '#2759ae';
-  if(meters<=750)return '#7744a2';
-  if(meters<=1000)return '#aa356b';
-  return '#a44411';
+function isNearbyLink(route){
+  return /^[12T] Line$/.test(route.name);
 }
+
+// Keep Link distinct from the cool-to-warm boarding distance scale.
+function nearbyColor(route){
+  if(isNearbyLink(route))return '#7126bf';
+  const meters=route.distance;
+  if(meters<=125)return '#007447';
+  if(meters<=250)return '#0060bc';
+  if(meters<=500)return '#44566e';
+  if(meters<=750)return '#916200';
+  if(meters<=1000)return '#bc4200';
+  return '#ae164a';
+}
+
+// Only pair the two Link services when the ranked boarding platform matches.
+function nearbyBadgeGroups(routes){
+  const one=routes.find(route=>route.name==='1 Line');
+  const two=routes.find(route=>route.name==='2 Line');
+  if(!one?.stop.id||one.stop.id!==two?.stop.id)return routes.map(route=>[route]);
+  return [[one,two],...routes.filter(route=>route!==one&&route!==two).map(route=>[route])];
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{nearbyColor,nearbyBadgeGroups});
 
 // Keep in-range Link platforms discoverable in dense bus corridors.
 function nearbyChoices(routes){
-  return routes.filter((route,index)=>index<10||/^[12T] Line$/.test(route.name));
+  return routes.filter((route,index)=>index<10||isNearbyLink(route));
 }
 
 // Opt-in map preview of the same boarding choices as the unfiltered nearby list.
@@ -573,7 +588,7 @@ class NearbyMap {
       const item=document.createElement('div');
       item.dataset.index=index;
       item.dataset.routeId=route.route_id;
-      item.style.setProperty('--distance-color',nearbyColor(route.distance));
+      item.style.setProperty('--distance-color',nearbyColor(route));
       item.setAttribute('role','option');
       item.setAttribute('aria-selected','false');
       const name=document.createElement('strong'),distance=document.createElement('span');
@@ -724,7 +739,7 @@ class NearbyMap {
         'stroke-linejoin':'round','stroke-linecap':'round'};
       if(highlighted)map.el('path',{...attrs,stroke:'white','stroke-width':8},layer);
       map.el('path',{...attrs,class:highlighted?'nearby-line nearby-highlight':'nearby-line',
-        'data-route-id':route.route_id,stroke:nearbyColor(route.distance),
+        'data-route-id':route.route_id,stroke:nearbyColor(route),
         'stroke-width':highlighted?5:3,opacity:highlighted?1:this.selected?0.18:0.82},layer);
     }
   }
@@ -769,8 +784,10 @@ class NearbyMap {
     const bounds=this.direct?map.routeFrameArea():null;
     const rect=map.node.getBoundingClientRect();
     const stops=new Map();
-    const choices=this.selected&&!this.direct?[this.selected]:this.routes;
-    for(const {stop,distance} of choices){
+    const groups=nearbyBadgeGroups(this.routes);
+    const choices=this.selected&&!this.direct?groups.filter(group=>group.includes(this.selected)):groups;
+    for(const [route] of choices){
+      const {stop}=route;
       if(stops.has(stop.id))continue;
       const point=originPoint(stop.lat,stop.lon);
       const [sx,sy]=map.xy([point.x,point.y]);
@@ -778,16 +795,19 @@ class NearbyMap {
       stops.set(stop.id,[x,y]);
       occupied.push([x,y,12,12]);
       const active=this.selected?.stop.id===stop.id;
-      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:active?10:5,fill:active?'#ffd15b':'#fff',stroke:nearbyColor(distance),'stroke-width':2},dots);
+      map.el('circle',{class:'nearby-stop',cx:x,cy:y,r:active?10:5,fill:active?'#ffd15b':'#fff',stroke:nearbyColor(route),'stroke-width':2},dots);
     }
-    for(const route of choices){
-      const {stop}=route,[x,y]=stops.get(stop.id),color=nearbyColor(route.distance);
-      const name=route.name||route.route_id;
-      const label=name.length>15?name.slice(0,14)+'…':name;
-      const width=Math.max(40,label.length*8+16),side=width/2+16;
+    for(const group of choices){
+      const {stop}=group[0],[x,y]=stops.get(stop.id),color=nearbyColor(group[0]);
+      const names=group.map(route=>{
+        const name=route.name||route.route_id;
+        return name.length>15?name.slice(0,14)+'…':name;
+      });
+      const segment=Math.max(40,names[0].length*8+16);
+      const width=segment*group.length,side=width/2+16;
       // With no list open, spread crowded badges farther from the stop.
       const offsets=[[0,-34],[0,34],[-side,0],[side,0],[-side,-40],[side,-40],[-side,40],[side,40],[0,-78],[0,78]];
-      if(this.direct){
+      if(this.direct||group.length>1){
         for(let radius=64;radius<=240;radius+=24){
           for(let i=0;i<16;i++){
             const angle=i*Math.PI/8;
@@ -803,9 +823,20 @@ class NearbyMap {
         if(occupied.some(([a,b,w,h])=>Math.abs(px-a)<(width+w)/2+4&&Math.abs(py-b)<20+h/2))continue;
         occupied.push([px,py,width,32]);
         map.el('line',{x1:x,y1:y,x2:px,y2:py,stroke:color,'stroke-width':2},lines);
-        const button=map.el('g',{class:'nearby-route',opacity:this.selected&&this.selected!==route ? .55 : 1,transform:'translate('+px+' '+py+')','data-stop':stop.id,'data-route-id':route.route_id},labels);
-        map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:color,stroke:route===this.selected?'#ffd15b':'white','stroke-width':2},button);
-        map.el('text',{'text-anchor':'middle',y:5,fill:'white','font-size':13,'font-weight':650},button).textContent=label;
+        const badge=map.el('g',{transform:'translate('+px+' '+py+')'},labels);
+        if(group.length>1){
+          badge.classList.add('nearby-link-pair');
+          map.el('rect',{x:-width/2,y:-16,width,height:32,rx:10,fill:color,stroke:'white','stroke-width':2},badge);
+        }
+        group.forEach((route,i)=>{
+          const selected=route===this.selected;
+          const button=map.el('g',{class:'nearby-route',opacity:this.selected&&!selected ? .55 : 1,
+            transform:'translate('+((i+.5)*segment-width/2)+' 0)','data-stop':stop.id,'data-route-id':route.route_id},badge);
+          map.el('rect',{x:-segment/2,y:-16,width:segment,height:32,rx:10,fill:color,
+            stroke:selected?'#ffd15b':group.length>1?'none':'white','stroke-width':2},button);
+          map.el('text',{'text-anchor':'middle',y:5,fill:'white','font-size':13,'font-weight':650},button).textContent=names[i];
+        });
+        if(group.length>1)map.el('line',{x1:0,y1:-12,x2:0,y2:12,stroke:'white'},badge);
         break;
       }
     }
