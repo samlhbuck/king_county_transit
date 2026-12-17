@@ -43,7 +43,7 @@ let socket;
   }
   assert.ok(ready, 'dashboard must load: '+await evaluate(`document.getElementById('status').textContent`));
   assert.equal(await evaluate(`document.querySelector('.map-panel #route-summary')!==null`),true);
-  await evaluate(`document.getElementById('open-origin').click()`);
+  await evaluate(`document.querySelector('.mobile-route-picker summary').click()`);
   assert.equal(await evaluate(`document.querySelector('.mobile-route-picker').open`),true);
   await evaluate(`document.querySelector('.route-sources button:nth-child(2)').click()`);
   assert.equal(await evaluate(`document.getElementById('origin-dialog').open`),true);
@@ -308,7 +308,7 @@ let socket;
   await evaluate(`document.getElementById('map').scrollIntoView({block:'start'})`);
   assert.ok(await evaluate(`document.documentElement.scrollWidth <= window.innerWidth`), 'mobile page should not overflow horizontally');
   assert.equal(await evaluate(`document.body.classList.contains('mobile-map-app')`),true);
-  await evaluate(`document.getElementById('open-origin').click()`);
+  await evaluate(`document.querySelector('.mobile-route-picker summary').click()`);
   assert.equal(await evaluate(`document.querySelector('.mobile-route-picker').open`),true);
   await evaluate(`document.querySelector('.mobile-route-picker').open=false;document.getElementById('mobile-details').click()`);
   assert.equal(await evaluate(`document.getElementById('mobile-detail-panel').hidden`),false);

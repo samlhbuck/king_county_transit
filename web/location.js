@@ -87,17 +87,30 @@ if(typeof window!=='undefined')window.OriginPicker=class{
     if(!window.isSecureContext || !navigator.geolocation){this.locationError('Location requires a supported browser on HTTPS or localhost.');return;}
     const version=++this.version;this.locate.disabled=true;
     this.status.textContent='Waiting for location permission…';
+    let retried=false;
     const fail=error=>{
       if(version!==this.version)return;
+      if(!retried&&(error.code===2||error.code===3)){
+        retried=true;
+        this.status.textContent='Checking your location again…';
+        document.dispatchEvent(new Event('route-location-retry'));
+        setTimeout(()=>{if(version===this.version)request();},750);
+        return;
+      }
       this.locate.disabled=false;
       this.locationError({1:'Location permission was denied.',2:'Your location is unavailable.',3:'The location request timed out.'}[error.code] || 'Unable to get your location.');
     };
-    try{navigator.geolocation.getCurrentPosition(position=>{
+    const success=position=>{
       if(version!==this.version)return;
       const {latitude,longitude,accuracy}=position.coords;
       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>85||Math.abs(longitude)>180){fail({code:2});return;}
       this.set(originPoint(latitude,longitude,Number.isFinite(accuracy)?Math.max(0,accuracy):0),'Your location');
-    },fail,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});}catch(error){fail(error);}
+    };
+    const request=()=>{
+      try{navigator.geolocation.getCurrentPosition(success,fail,{enableHighAccuracy:retried,timeout:12000,maximumAge:60000});}
+      catch(error){fail(error);}
+    };
+    request();
   }
 };
 
@@ -162,12 +175,17 @@ if(typeof window!=='undefined')window.MobileRoutePicker=class{
     }
     this.originMessage=document.createElement('p');this.originMessage.setAttribute('role','status');
     new MutationObserver(()=>{this.originMessage.textContent=document.getElementById('origin-status').textContent;}).observe(document.getElementById('origin-status'),{childList:true,subtree:true,characterData:true});
-    if(new URLSearchParams(location.search).get('nearbyMap')==='1')this.preview=new NearbyMap(this);
+    this.preview=new NearbyMap(this);
     document.addEventListener('route-origin-selected',e=>{
       this.source=e.detail.label==='Your location'?'me':'point';
       this.search.value='';this.render();
-      if(this.source==='me'&&this.preview)this.preview.show();
-      else{this.root.open=true;this.summary.focus({preventScroll:true});}
+      if(this.source==='me'){
+        if(this.preview.pending){this.preview.show();return;}
+        // A location request from the route list keeps the list open.
+        this.preview.gpsOrigin=map.origin;
+      }
+      this.root.open=true;
+      this.summary.focus({preventScroll:true});
     });
     this.root.append(this.summary,sources,this.originMessage,this.search,this.recent,this.note,this.list);native.parentElement.after(this.root);
     this.choose=route=>{
@@ -253,7 +271,7 @@ function nearbyChoices(routes){
   return routes.filter((route,index)=>index<10||isNearbyLink(route));
 }
 
-// Opt-in map preview of the same boarding choices as the unfiltered nearby list.
+// Map preview of the same boarding choices as the unfiltered nearby list.
 class NearbyMap {
   constructor(picker){
     this.picker=picker;
@@ -360,10 +378,20 @@ class NearbyMap {
     };
     this.button.onclick=e=>{if(!e.detail&&!this.held){press();release();}};
     this.button.oncontextmenu=e=>e.preventDefault();
+    document.addEventListener('route-location-retry',()=>{
+      if(this.pending)this.message.textContent='Checking your location again…';
+    });
     document.addEventListener('route-location-error',event=>{
       if(!this.pending)return;
       this.pending=false;
-      this.message.textContent=event.detail.message+' Tap Routes near me to retry.';
+      this.message.replaceChildren(event.detail.message+(this.gpsOrigin?' Showing the last fix. ':' '));
+      const pin=document.createElement('button');
+      pin.textContent='Pick a point';
+      pin.onclick=()=>{
+        document.dispatchEvent(new Event('route-location-cancel'));
+        document.getElementById('pick-origin').click();
+      };
+      this.message.append(pin);
     });
     document.addEventListener('route-origin-change',()=>{
       this.gpsOrigin=null;

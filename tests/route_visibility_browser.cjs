@@ -35,13 +35,14 @@ let socket;
   await send('Page.enable');
 
   await send('Emulation.setDeviceMetricsOverride',{width:Number(process.env.TEST_WIDTH||390),height:844,deviceScaleFactor:1,mobile:!process.env.TEST_WIDTH});
-  await send('Page.navigate',{url:(process.env.APP_URL || 'http://127.0.0.1:8000')+'/?offline=1&contextRoutes=1&routeGrid=1'});
+  await send('Page.navigate',{url:(process.env.APP_URL || 'http://127.0.0.1:8000')+'/?offline=1&diagnostics=1'});
   let ready=false;
   for(let i=0;i<300;i++){ready=await evaluate(`!!document.querySelector('#dashboard:not([hidden]) .stop-marker')`);if(ready)break;await sleep(100);}
   assert.ok(ready,'app loaded');
   for(let i=0;i<100;i++){if(await evaluate(`document.querySelectorAll('.context-routes path').length>0`))break;await sleep(100);}
   await evaluate(`(()=>{const proto=ContextRoutes.prototype,update=proto.update;proto.update=function(){window.contextTest=this;return update.call(this);};window.dispatchEvent(new Event('resize'));document.querySelector('.zoom button').click();})()`);
   await sleep(350);
+  await evaluate("document.getElementById('context-scale-eligibility').click();contextTest.update()");
   assert.ok(await evaluate(`contextTest.routes.length>0`));
   async function checkDescription(expected) {
     const state=()=>evaluate(`JSON.stringify({route:contextTest.map.data.routeId,view:contextTest.map.view,direction:document.getElementById('direction').value,position:document.getElementById('frontage-position').value,lens:document.getElementById('profile-lens-mode').getAttribute('aria-pressed'),zoning:document.getElementById('show-zoning').checked,back:document.getElementById('back-route').textContent})`);
@@ -152,7 +153,8 @@ let socket;
   console.log('Active descriptions: contextual and ordinary selection, missing metadata, reopening and state preservation passed');
   await send('Page.navigate',{url:(process.env.APP_URL || 'http://127.0.0.1:8000')+'/?offline=1'});
   for(let i=0;i<300;i++){if(await evaluate(`!!document.querySelector('#dashboard:not([hidden]) .stop-marker')`))break;await sleep(100);}
-  assert.equal(await evaluate(`document.querySelector('.context-routes')`),null,'default app has no contextual layer');
+  for(let i=0;i<100&&!await evaluate("!!document.querySelector('.context-routes path')");i++)await sleep(100);
+  assert.ok(await evaluate("!!document.querySelector('.context-routes path')"),'default app loads nearby context');
   assert.equal(await evaluate(`document.getElementById('route-visibility-controls')`),null,'default app has no experimental controls');
   assert.deepEqual(exceptions,[]);
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{socket?.close();chrome.kill();});

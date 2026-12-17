@@ -347,7 +347,9 @@ body.route-loading #status::before{content:'';display:block;width:24px;height:24
 #active-route-description p{margin:0 0 10px;line-height:1.5}
 
 /* Apply only to geographic raster tiles, preserving route and zoning colors. */
-.geographic-tiles.subdued{filter:saturate(.35) contrast(.8) brightness(1.08)}
+/* Filter each tile so distant cached images never enlarge the filter surface. */
+.geographic-tiles.subdued{opacity:.73}
+.geographic-tiles.subdued image{filter:saturate(.18) contrast(.88) brightness(1.1)}
 
 #context-grid-metrics{max-width:100%;overflow:auto;font-size:11px;max-height:260px}
 

@@ -263,7 +263,15 @@ if (typeof document !== 'undefined') {
     if(boardingDirection&&data.directions.some(d=>d.id===boardingDirection))$('direction').value=boardingDirection;
     selectStop(id,stopArea,{boardingId});
   }, p => selectProject(p));
-  if(new URLSearchParams(location.search).get('contextRoutes')==='1')routeMap.contextRoutes=new window.ContextRoutes(routeMap,{
+  const basemap=$('basemap-style');
+  try{
+    const saved=localStorage.getItem('routeLens.basemap');
+    if(saved==='standard'||saved==='quiet')basemap.value=saved;
+  }catch{} // Storage can be disabled in private browsing.
+  basemap.addEventListener('change',()=>{
+    try{localStorage.setItem('routeLens.basemap',basemap.value);}catch{}
+  });
+  routeMap.contextRoutes=new window.ContextRoutes(routeMap,{
     describe:id=>catalog.find(r=>r.route_id===id),
     explore:async(id,origin)=>{if(busy||!catalog.some(r=>r.route_id===id))return false;const previous=snapshot();$('route').value=id;await load(false,{origin,previous,contextual:true});return data?.routeId===id;}
   });

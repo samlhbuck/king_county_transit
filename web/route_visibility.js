@@ -149,13 +149,12 @@ if(typeof module!=='undefined')module.exports={routeVisibility,visibilityGrid,cl
 if(typeof window!=='undefined')window.ContextRoutes=class{
   constructor(map,actions={}){
     this.actions=actions;this.visibleIds=new Set();this.coverage=new Map();
-    this.emphasis=new URLSearchParams(location.search).get('contextEmphasis')==='1';
-    this.transferEnabled=new URLSearchParams(location.search).get('contextTransfers')==='1';
+    this.emphasis=false;
+    this.transferEnabled=false;
     this.transferPoints=[];this.transferPosition=null;this.transferWeights=new Map();
     this.map=map;this.config={...routeVisibilityDefaults};
-    const initialMode=new URLSearchParams(location.search).get('contextGrid');if(['square','calibrated'].includes(initialMode))this.config.mode=initialMode;
-    this.useScale=new URLSearchParams(location.search).get('contextVisibility')==='scale';
-    this.filtered=true;this.debug=new URLSearchParams(location.search).get('routeGrid')==='1';this.routes=[];
+    this.useScale=true;
+    this.filtered=true;this.debug=new URLSearchParams(location.search).get('diagnostics')==='1';this.routes=[];
     map.node.addEventListener('pointerdown',event=>{this.pointerType=event.pointerType;});
     map.node.addEventListener('click',event=>{
       if(map.didPan||map.pickingOrigin||event.target.closest('[role=button]'))return;
@@ -176,8 +175,15 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
     document.addEventListener('project-card-open',()=>this.dismiss());
     document.getElementById('frontage-position').addEventListener('input',()=>this.dismiss());
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&this.card){this.dismiss();map.node.focus({preventScroll:true});}});
+    this.status=document.createElement('p');
+    this.metrics=document.createElement('pre');
+    if(this.debug)this.addDiagnostics();
+    this.observer=new ResizeObserver(()=>this.schedule());this.observer.observe(map.node);
+    this.refreshRoutes();
+  }
+  addDiagnostics(){
     const controls=document.createElement('details');controls.id='route-visibility-controls';
-    const title=document.createElement('summary');title.textContent='Experimental route visibility';controls.append(title);
+    const title=document.createElement('summary');title.textContent='Route visibility diagnostics';controls.append(title);
     const toggle=(text,value,change)=>{const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=value;input.onchange=()=>{change(input.checked);this.schedule();};label.append(input,document.createTextNode(text));controls.append(label);return input;};
     toggle('Apply visibility filter',true,v=>this.filtered=v);toggle('Show visibility diagnostics',this.debug,v=>this.debug=v);
     toggle('Compare map-scale stop eligibility',this.useScale,v=>this.useScale=v).id='context-scale-eligibility';
@@ -192,10 +198,8 @@ if(typeof window!=='undefined')window.ContextRoutes=class{
       const row=document.createElement('label'),input=document.createElement('input');row.textContent=label;input.type='number';input.dataset.config=key;input.step=key.includes('Fraction')||key==='minimumTraversal'?'.01':'1';input.value=this.config[key];
       input.onchange=()=>{const next={...this.config,[key]:Number(input.value)};try{visibilityGrid(100,100,next);this.config=next;input.setCustomValidity('');this.schedule();}catch{input.setCustomValidity('Invalid grid settings');input.reportValidity();}};row.append(input);controls.append(row);
     }
-    this.metrics=document.createElement('pre');this.metrics.hidden=!this.debug;this.metrics.id='context-grid-metrics';controls.append(this.metrics);
-    this.status=document.createElement('p');this.status.setAttribute('role','status');controls.append(this.status);document.getElementById('filter-dialog').append(controls);
-    this.observer=new ResizeObserver(()=>this.schedule());this.observer.observe(map.node);
-    this.refreshRoutes();
+    this.metrics.hidden=!this.debug;this.metrics.id='context-grid-metrics';controls.append(this.metrics);
+    this.status.setAttribute('role','status');controls.append(this.status);document.getElementById('filter-dialog').append(controls);
   }
   async refreshRoutes(){
     this.inventoryRequest?.abort();

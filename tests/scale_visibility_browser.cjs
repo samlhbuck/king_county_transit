@@ -10,7 +10,8 @@ const html=`<!doctype html><meta name="viewport" content="width=device-width">
 <input id="frontage-position"><div id="filter-dialog"></div>
 <svg id="map" style="display:block;width:min(800px,100%);height:600px" viewBox="-350 -300 700 600">
 <g id="catchment"></g></svg><output id="result">not run</output>
-<script src="/route_visibility.js"></script><script>
+<div class="frontage-axis"><span></span><button id="frontage-length"></button></div>
+<script src="/units.js"></script><script src="/route_visibility.js"></script><script>
 (async()=>{
   const node=document.querySelector('#map');
   const map={node,scale:1,data:{routeId:'44',route:[]},profilePin:{x:0,y:0},
@@ -74,6 +75,7 @@ const data={routes:[
 ]};
 const server=createServer((req,res)=>{
   if(req.url==='/route_visibility.js'){res.setHeader('Content-Type','application/javascript');res.end(script);}
+  else if(req.url==='/units.js'){res.setHeader('Content-Type','application/javascript');res.end(readFileSync(require.resolve('../web/units.js')));}
   else if(req.url==='/api/context-routes'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data));}
   else{res.setHeader('Content-Type','text/html');res.end(html);}
 });
@@ -82,7 +84,7 @@ server.listen(0,'127.0.0.1',async()=>{
     for(const width of [1280,390]){
       const run=spawn(process.env.CHROME_BIN||'chromium',['--no-sandbox','--headless','--disable-gpu','--dump-dom',
         '--virtual-time-budget=3500',`--window-size=${width},844`,
-        `http://127.0.0.1:${server.address().port}/?contextRoutes=1&contextVisibility=scale&routeGrid=1`]);
+        `http://127.0.0.1:${server.address().port}/?diagnostics=1`]);
       let stdout='',stderr='';
       run.stdout.on('data',d=>stdout+=d);run.stderr.on('data',d=>stderr+=d);
       const code=await new Promise((resolve,reject)=>{run.on('error',reject);run.on('close',resolve);});
